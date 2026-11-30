@@ -216,9 +216,10 @@ function initNetworksPage() {
             const modalEl = document.getElementById('inviteCompanyModal');
             if (!modalEl) return;
 
-            // Hide the search popover so it does not stay open behind the modal
-            const popover = this.closest('.network-autocomplete-popover');
-            if (popover) popover.classList.add('d-none');
+            // Hide any open directory search popover before showing the invite modal
+            document.querySelectorAll('.network-autocomplete-popover').forEach((popover) => {
+                popover.classList.add('d-none');
+            });
 
             const nameInput = document.getElementById('invite_company_name');
             const emailInput = document.getElementById('invite_company_email');
