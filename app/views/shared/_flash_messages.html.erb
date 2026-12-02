@@ -1,0 +1,21 @@
+<%
+  undo_token = flash[:undo_token].presence
+  undo_label = flash[:undo_label].presence || "Undo"
+  undo_attached = false
+%>
+<% flash.each do |key, message| %>
+  <% next unless %w[notice success alert error].include?(key.to_s) %>
+  <% next if message.blank? %>
+  <%
+    token_for_toast = nil
+    if %w[notice success].include?(key.to_s) && undo_token.present? && !undo_attached
+      token_for_toast = undo_token
+      undo_attached = true
+    end
+  %>
+  <%= render "shared/flash_toast",
+             key: key,
+             message: message,
+             undo_token: token_for_toast,
+             undo_label: undo_label %>
+<% end %>

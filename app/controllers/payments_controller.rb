@@ -71,6 +71,13 @@ class PaymentsController < ApplicationController
       payment_formatted = @payment.formatted_amount
       payment_ref = @payment.reference_number
       payment_method = @payment.payment_method
+      payment_snapshot = {
+        payment_method: @payment.payment_method,
+        reference_number: @payment.reference_number,
+        payment_date: @payment.payment_date.iso8601,
+        amount: @payment.amount.to_s("F"),
+        notes: @payment.notes
+      }
 
       @payment.destroy!
 
@@ -139,6 +146,11 @@ class PaymentsController < ApplicationController
       end
 
       target_path = resolve_redirect_path(@invoice)
+      set_undo_flash(
+        action: "payment_destroy",
+        data: { invoice_id: @invoice.id, payment: payment_snapshot },
+        return_to: target_path
+      )
       respond_to do |format|
         format.html { redirect_to target_path, status: :see_other, notice: "Payment receipt removed. Invoice status updated to #{new_status.titleize}." }
         format.json { render json: { success: true, message: "Payment receipt removed. Invoice status updated to #{new_status.titleize}." } }

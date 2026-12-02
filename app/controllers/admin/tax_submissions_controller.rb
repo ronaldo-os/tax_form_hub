@@ -29,14 +29,24 @@ class Admin::TaxSubmissionsController < ApplicationController
   end
 
   def update
+    previous_state = {
+      "reviewed" => @tax_submission.reviewed?,
+      "processed" => @tax_submission.processed?,
+      "archived" => @tax_submission.archived?
+    }
+
     if @tax_submission.update(tax_submission_params)
+      changed_previous = {}
       if @tax_submission.saved_change_to_reviewed?
+        changed_previous["reviewed"] = previous_state["reviewed"]
         ActivityLogger.log_tax_status_updated(@tax_submission, current_user, "reviewed", @tax_submission.reviewed?)
       end
       if @tax_submission.saved_change_to_processed?
+        changed_previous["processed"] = previous_state["processed"]
         ActivityLogger.log_tax_status_updated(@tax_submission, current_user, "processed", @tax_submission.processed?)
       end
       if @tax_submission.saved_change_to_archived?
+        changed_previous["archived"] = previous_state["archived"]
         ActivityLogger.log_tax_status_updated(@tax_submission, current_user, "archived", @tax_submission.archived?)
       end
 
@@ -63,6 +73,23 @@ class Admin::TaxSubmissionsController < ApplicationController
 
       TaxSubmissionMailer.status_updated(@tax_submission, message).deliver_later
       NotificationService.notify_tax_status_updated(@tax_submission, message, current_user)
+
+      undo_return_to = if params[:redirect_to].present?
+                         sanitize_safe_redirect(params[:redirect_to], admin_tax_submissions_path)
+                       else
+                         safe_return_path(admin_tax_submissions_path)
+                       end
+
+      if changed_previous.any?
+        @undo_notice = message
+        @undo_token = set_undo_flash(
+          action: "admin_tax_submission_update",
+          data: { id: @tax_submission.id, previous: changed_previous },
+          return_to: undo_return_to,
+          now: request.format.js?
+        )
+      end
+
       respond_to do |format|
         format.js
         format.html do
@@ -100,11 +127,39 @@ class Admin::TaxSubmissionsController < ApplicationController
     case action_type
     when "archive"
       count = 0
-      submissions.each { |s| count += 1 if s.update(archived: true) }
+      changed_ids = []
+      submissions.each do |s|
+        was_archived = s.archived?
+        if s.update(archived: true)
+          count += 1
+          changed_ids << s.id unless was_archived
+        end
+      end
+      if changed_ids.any? && changed_ids.size <= UndoActionService::MAX_BULK_IDS
+        set_undo_flash(
+          action: "admin_tax_submissions_bulk_archive",
+          data: { ids: changed_ids },
+          return_to: safe_return_path(admin_tax_submissions_path)
+        )
+      end
       redirect_back fallback_location: admin_tax_submissions_path, status: :see_other, notice: "Successfully archived #{count} #{'submission'.pluralize(count)}."
     when "unarchive"
       count = 0
-      submissions.each { |s| count += 1 if s.update(archived: false) }
+      changed_ids = []
+      submissions.each do |s|
+        was_archived = s.archived?
+        if s.update(archived: false)
+          count += 1
+          changed_ids << s.id if was_archived
+        end
+      end
+      if changed_ids.any? && changed_ids.size <= UndoActionService::MAX_BULK_IDS
+        set_undo_flash(
+          action: "admin_tax_submissions_bulk_unarchive",
+          data: { ids: changed_ids },
+          return_to: safe_return_path(admin_tax_submissions_path)
+        )
+      end
       redirect_back fallback_location: admin_tax_submissions_path, status: :see_other, notice: "Successfully unarchived #{count} #{'submission'.pluralize(count)}."
     when "destroy"
       count = submissions.count

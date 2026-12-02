@@ -1,0 +1,15 @@
+<%
+  valid_for = email_duration_label(@expires_in)
+  expires_at_label = email_expiration_timestamp(@expires_at)
+%>
+<% content_for :email_footer_note, "Expires in #{valid_for} (#{expires_at_label}). Didn't request this? Ignore this email and change your password." %>
+VERIFY ACCOUNT DELETION
+
+Account Email: <%= @user.email %>
+Link Valid For: <%= valid_for %>
+Expires At: <%= expires_at_label %>
+
+Confirming permanently deletes your account and all data.
+
+Confirm within <%= valid_for %>:
+<%= @confirmation_url %>

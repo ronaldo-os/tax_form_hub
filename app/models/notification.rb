@@ -3,6 +3,8 @@ class Notification < ApplicationRecord
   belongs_to :actor, class_name: "User", optional: true
   belongs_to :notifiable, polymorphic: true, optional: true
 
+  attr_accessor :skip_creation_toast
+
   validates :recipient_id, :category, :action, :title, presence: true
 
   enum :category, {
@@ -116,7 +118,9 @@ class Notification < ApplicationRecord
       locals: { user: recipient }
     )
 
-    # Broadcast real-time toast alert pop-up
+    # Broadcast real-time toast alert pop-up unless restored via Undo
+    return if skip_creation_toast
+
     broadcast_prepend_to(
       "user_#{recipient_id}_notifications",
       target: "live_notification_toasts",

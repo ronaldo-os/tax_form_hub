@@ -63,3 +63,9 @@ $("#submissionModalBody").html("<%= j render partial: 'tax_submissions/shared/de
     }
   }
 })();
+
+<% if @undo_token.present? && @undo_notice.present? %>
+if (typeof window.showUndoFlashMessage === "function") {
+  window.showUndoFlashMessage(<%= raw json_escape(@undo_notice.to_json) %>, <%= raw json_escape(@undo_token.to_json) %>);
+}
+<% end %>

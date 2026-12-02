@@ -276,24 +276,9 @@
     <%= yield %>
   <% end %>
 
-  <% flash.each do |key, message| %>
-    <div class="custom_tfh_alert alert alert-dismissible show d-flex align-items-start" role="alert">
-      <i class="fa-solid fa-circle-exclamation me-2 mt-1 alert_text_<%= key == "notice" ? "success" : "danger" %>"></i>
-
-      <div>
-        <% messages = message.to_s.split(/<br\s*\/?>/) %>
-        <% if messages.size > 1 %>
-          <ol class="mb-0 ps-3">
-            <% messages.each do |msg| %>
-              <li><%= msg.strip %></li>
-            <% end %>
-          </ol>
-        <% else %>
-          <span><%= message %></span>
-        <% end %>
-      </div>
-    </div>
-  <% end %>
+  <div id="flash_messages_container" class="tfh-flash-container" aria-live="polite" aria-atomic="true">
+    <%= render "shared/flash_messages" %>
+  </div>
 
   <!-- Global Command Palette Modal -->
   <div class="modal fade" id="commandPaletteModal" tabindex="-1" aria-labelledby="commandPaletteModalLabel" aria-hidden="true">

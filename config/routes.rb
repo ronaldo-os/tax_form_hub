@@ -20,10 +20,14 @@ Rails.application.routes.draw do
 
   # Alias to create a clean /profile/edit route
   as :user do
-    get   'profile/edit' => 'users/registrations#edit',   as: :edit_profile
-    patch 'profile/edit' => 'users/registrations#update', as: :profile
-    put   'profile/edit' => 'users/registrations#update'
-    patch 'profile/theme' => 'users/themes#update', as: :update_theme
+    get    'profile/edit' => 'users/registrations#edit',   as: :edit_profile
+    patch  'profile/edit' => 'users/registrations#update', as: :profile
+    put    'profile/edit' => 'users/registrations#update'
+    patch  'profile/theme' => 'users/themes#update', as: :update_theme
+    post   'profile/deletion' => 'users/account_deletions#create', as: :profile_deletion
+    delete 'profile/deletion' => 'users/account_deletions#cancel'
+    get    'profile/deletion/confirm' => 'users/account_deletions#show', as: :confirm_profile_deletion
+    delete 'profile/deletion/confirm' => 'users/account_deletions#destroy'
   end
 
   root "dashboards#index"
@@ -109,6 +113,8 @@ Rails.application.routes.draw do
   end
 
   resources :price_adjustments, only: [:show]
+
+  post "undo", to: "undos#create", as: :undo_action
 
   # Catch-all route for 404 errors 
   match "*path", to: "errors#not_found", via: :all, constraints: ->(req) { !req.path.start_with?("/rails/active_storage") }

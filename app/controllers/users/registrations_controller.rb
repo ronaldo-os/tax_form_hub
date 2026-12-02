@@ -86,6 +86,12 @@ class Users::RegistrationsController < Devise::RegistrationsController
     end
   end
 
+  def destroy
+    redirect_to edit_profile_path,
+                status: :see_other,
+                alert: "Account deletion requires email verification."
+  end
+
   protected
   
   def update_resource(resource, params)
@@ -100,8 +106,6 @@ class Users::RegistrationsController < Devise::RegistrationsController
       resource.update_without_password(clean_params)
     end
   end
-
-  protected
 
   def configure_sign_up_params
     devise_parameter_sanitizer.permit(:sign_up, keys: [

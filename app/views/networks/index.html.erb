@@ -107,6 +107,28 @@
                 </button>
               </div>
             </div>
+          <% elsif @already_connected_match.present? %>
+            <% cleaned_query = params[:query].to_s.strip %>
+            <div class="network-autocomplete-popover network-already-connected-popover position-absolute w-100 mt-2 p-4 text-center">
+              <div class="avatar-circle-icon mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle">
+                <svg class="net-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"/>
+                  <path d="m9 11 3 3L22 4"/>
+                </svg>
+              </div>
+              <p class="fw-semibold mb-1 network-empty-title">Already connected</p>
+              <p class="network-empty-subtitle mb-3">
+                You are already connected with <strong><%= @already_connected_match.name %></strong> (<%= cleaned_query %>).
+              </p>
+              <%= link_to company_path(@already_connected_match), class: "btn btn-sm network-ghost-btn", data: { turbo_frame: "_top" } do %>
+                View profile
+              <% end %>
+            </div>
+          <% elsif @own_company_match %>
+            <div class="network-autocomplete-popover network-empty-search-popover position-absolute w-100 mt-2 p-4 text-center">
+              <p class="fw-semibold mb-1 network-empty-title">This is your own account</p>
+              <p class="network-empty-subtitle mb-0">You cannot invite your own email address or company.</p>
+            </div>
           <% elsif params[:query].present? %>
             <%
               cleaned_query = params[:query].to_s.strip

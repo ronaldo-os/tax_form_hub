@@ -272,4 +272,42 @@ class NetworksControllerTest < ActionDispatch::IntegrationTest
     assert_redirected_to new_user_password_path
     assert_includes flash[:alert], "expired or is invalid"
   end
+
+  test "inviting an email of an already-connected company notifies the user without sending an invite email" do
+    @other_company.update!(email_address: "billing@connected-partner.com")
+    @user.networks.create!(company: @other_company)
+
+    # 1. Matching company email_address
+    assert_no_difference("@user.networks.count") do
+      assert_enqueued_emails 0 do
+        post invite_networks_url, params: {
+          invite_company: { email: "billing@connected-partner.com" }
+        }
+      end
+    end
+    assert_redirected_to networks_path
+    assert_includes flash[:alert], "already connected"
+    assert_includes flash[:alert], @other_company.name
+    assert_includes flash[:alert], "billing@connected-partner.com"
+
+    # 2. Matching owner's user email
+    owner_email = @other_company.user.email
+    assert_no_difference("@user.networks.count") do
+      assert_enqueued_emails 0 do
+        post invite_networks_url, params: {
+          invite_company: { email: owner_email }
+        }
+      end
+    end
+    assert_redirected_to networks_path
+    assert_includes flash[:alert], "already connected"
+    assert_includes flash[:alert], @other_company.name
+    assert_includes flash[:alert], owner_email
+
+    # 3. Searching the already-connected email in the directory bar shows already-connected notice
+    get networks_url, params: { query: "billing@connected-partner.com" }
+    assert_response :success
+    assert_select ".network-already-connected-popover", text: /already connected with #{Regexp.escape(@other_company.name)}/i
+    assert_select ".network-empty-search-popover", count: 0
+  end
 end

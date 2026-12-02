@@ -48,4 +48,37 @@ class ApplicationController < ActionController::Base
   def after_sign_out_path_for(resource_or_scope)
     new_user_session_path
   end
+
+  def set_undo_flash(action:, data:, return_to: nil, label: "Undo", now: false)
+    return nil unless user_signed_in?
+
+    resolved_return = UndoActionService.sanitize_return_path(return_to.presence || safe_return_path(root_path))
+    token = UndoActionService.generate_token(
+      user: current_user,
+      action: action,
+      data: data,
+      return_to: resolved_return
+    )
+    return nil if token.blank?
+
+    target_flash = now ? flash.now : flash
+    target_flash[:undo_token] = token
+    target_flash[:undo_label] = label
+    token
+  end
+
+  def safe_return_path(fallback = root_path)
+    raw = request.referer.to_s.strip
+    return fallback if raw.blank? || raw.start_with?("//")
+
+    uri = URI.parse(raw)
+    return fallback if uri.host.present? && uri.host != request.host
+
+    path = uri.path.presence
+    return fallback unless path&.start_with?("/") && !path.start_with?("//")
+
+    uri.query.present? ? "#{path}?#{uri.query}" : path
+  rescue URI::InvalidURIError
+    fallback
+  end
 end

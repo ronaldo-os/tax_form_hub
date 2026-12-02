@@ -43,7 +43,9 @@ class LocationsController < ApplicationController
   end
 
   def destroy
+    snapshot = location_snapshot(@location)
     @location.destroy!
+    set_undo_flash(action: "location_destroy", data: { location: snapshot }, return_to: locations_path)
 
     respond_to do |format|
       format.html { redirect_to locations_path, status: :see_other, notice: "Location was successfully destroyed." }
@@ -72,10 +74,13 @@ class LocationsController < ApplicationController
     when "destroy", "delete"
       deleted_count = 0
       skipped_count = 0
+      deleted_snapshots = []
       locations.each do |loc|
         begin
+          snapshot = location_snapshot(loc)
           if loc.destroy
             deleted_count += 1
+            deleted_snapshots << snapshot if deleted_snapshots.size < UndoActionService::MAX_LOCATION_SNAPSHOTS
           else
             skipped_count += 1
           end
@@ -83,6 +88,10 @@ class LocationsController < ApplicationController
           Rails.logger.error("Failed to delete location #{loc.id}: #{e.message}")
           skipped_count += 1
         end
+      end
+
+      if deleted_snapshots.any? && deleted_count <= UndoActionService::MAX_LOCATION_SNAPSHOTS
+        set_undo_flash(action: "locations_bulk_destroy", data: { locations: deleted_snapshots }, return_to: locations_path)
       end
 
       if deleted_count > 0 && skipped_count > 0
@@ -123,5 +132,15 @@ class LocationsController < ApplicationController
       :location_type, :location_name, :country, :company_name, :tax_number,
       :post_box, :street, :building, :additional_street, :zip_code, :city
     )
+  end
+
+  def location_snapshot(location)
+    attrs = location.attributes.slice(*UndoActionService::ALLOWED_LOCATION_ATTRS)
+    attrs["links"] = {
+      "ship_from" => current_user.invoices.where(ship_from_location_id: location.id).pluck(:id),
+      "remit_to" => current_user.invoices.where(remit_to_location_id: location.id).pluck(:id),
+      "tax_rep" => current_user.invoices.where(tax_representative_location_id: location.id).pluck(:id)
+    }
+    attrs
   end
 end

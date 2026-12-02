@@ -15,3 +15,9 @@
 <%= turbo_stream.update "tab_invoices_badge", @invoices_count %>
 <%= turbo_stream.update "tab_taxes_badge", @taxes_count %>
 <%= turbo_stream.update "tab_system_badge", @system_count %>
+
+<% if @undo_token.present? && @undo_notice.present? %>
+  <%= turbo_stream.update "flash_messages_container" do %>
+    <%= render "shared/flash_toast", key: "notice", message: @undo_notice, undo_token: @undo_token %>
+  <% end %>
+<% end %>

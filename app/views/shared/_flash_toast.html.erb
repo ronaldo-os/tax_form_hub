@@ -1,0 +1,39 @@
+<%
+  is_success = %w[notice success].include?(key.to_s)
+  undo_token_val = local_assigns[:undo_token].presence
+  has_undo = is_success && undo_token_val.present?
+  undo_label_val = local_assigns[:undo_label].presence || "Undo"
+%>
+<div class="custom_tfh_alert <%= 'custom_tfh_alert--undoable' if has_undo %> alert alert-dismissible show d-flex align-items-center gap-2"
+     role="alert"
+     data-dismiss-delay="<%= has_undo ? 8500 : 5000 %>">
+  <i class="fa-solid <%= is_success ? 'fa-circle-check' : 'fa-circle-exclamation' %> flex-shrink-0 alert_text_<%= is_success ? 'success' : 'danger' %>" aria-hidden="true"></i>
+
+  <div class="tfh-alert-body flex-grow-1">
+    <% messages = message.to_s.split(/<br\s*\/?>/) %>
+    <% if messages.size > 1 %>
+      <ol class="mb-0 ps-3">
+        <% messages.each do |msg| %>
+          <li><%= msg.strip %></li>
+        <% end %>
+      </ol>
+    <% else %>
+      <span><%= message %></span>
+    <% end %>
+  </div>
+
+  <% if has_undo %>
+    <%= button_to undo_action_path,
+                  method: :post,
+                  params: { token: undo_token_val },
+                  class: "tfh-undo-btn",
+                  form: { class: "tfh-undo-form", data: { turbo: false } } do %>
+      <i class="fa-solid fa-rotate-left" aria-hidden="true"></i>
+      <span><%= undo_label_val %></span>
+    <% end %>
+  <% end %>
+
+  <button type="button" class="tfh-alert-close" aria-label="Dismiss notification">
+    <i class="fa-solid fa-xmark" aria-hidden="true"></i>
+  </button>
+</div>

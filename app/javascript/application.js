@@ -913,16 +913,172 @@ function initApplication() {
 
   $('[data-bs-toggle="tooltip"]').tooltip();
 
-  // Alert auto-dismiss
-  function setupAlertDismissal() {
-    setTimeout(function () {
-      $('.custom_tfh_alert').fadeOut(500, function () {
-        $(this).remove();
+  // Alert auto-dismiss with hover/focus pause and Turbo Stream support
+  function dismissAlertElement(alertEl) {
+    if (!alertEl || alertEl.dataset.dismissing === "true") return;
+    alertEl.dataset.dismissing = "true";
+    if (alertEl._dismissTimer) {
+      clearTimeout(alertEl._dismissTimer);
+      alertEl._dismissTimer = null;
+    }
+    $(alertEl).fadeOut(350, function () {
+      $(this).remove();
+    });
+  }
+
+  function initAlertElement(alertEl) {
+    if (!alertEl || alertEl.dataset.alertInitialized === "true") return;
+    alertEl.dataset.alertInitialized = "true";
+
+    const parsedDelay = parseInt(alertEl.dataset.dismissDelay || "", 10);
+    const delay = Number.isFinite(parsedDelay) && parsedDelay > 0
+      ? parsedDelay
+      : (alertEl.classList.contains("custom_tfh_alert--undoable") ? 8500 : 5000);
+
+    const scheduleDismiss = (ms) => {
+      if (alertEl._dismissTimer) clearTimeout(alertEl._dismissTimer);
+      alertEl._dismissTimer = setTimeout(() => dismissAlertElement(alertEl), ms);
+    };
+
+    const pauseDismiss = () => {
+      if (alertEl._dismissTimer) {
+        clearTimeout(alertEl._dismissTimer);
+        alertEl._dismissTimer = null;
+      }
+    };
+
+    const resumeDismiss = () => {
+      if (alertEl.dataset.dismissing === "true") return;
+      if (alertEl.matches(":hover") || alertEl.contains(document.activeElement)) return;
+      scheduleDismiss(2500);
+    };
+
+    alertEl.addEventListener("mouseenter", pauseDismiss);
+    alertEl.addEventListener("mouseleave", resumeDismiss);
+    alertEl.addEventListener("focusin", pauseDismiss);
+    alertEl.addEventListener("focusout", resumeDismiss);
+
+    const closeBtn = alertEl.querySelector(".tfh-alert-close");
+    if (closeBtn) {
+      closeBtn.addEventListener("click", () => dismissAlertElement(alertEl));
+    }
+
+    const undoForm = alertEl.querySelector(".tfh-undo-form");
+    if (undoForm) {
+      undoForm.addEventListener("submit", () => {
+        pauseDismiss();
+        const btn = undoForm.querySelector("button[type='submit'], .tfh-undo-btn");
+        if (btn) {
+          btn.disabled = true;
+          const labelSpan = btn.querySelector("span");
+          if (labelSpan) labelSpan.textContent = "Undoing...";
+        }
       });
-    }, 5000);
+    }
+
+    scheduleDismiss(delay);
+  }
+
+  function setupAlertDismissal() {
+    document.querySelectorAll(".custom_tfh_alert").forEach(initAlertElement);
+
+    const container = document.getElementById("flash_messages_container");
+    if (container && !container.dataset.observerBound) {
+      container.dataset.observerBound = "true";
+      const observer = new MutationObserver((mutations) => {
+        mutations.forEach((mutation) => {
+          mutation.addedNodes.forEach((node) => {
+            if (node.nodeType !== Node.ELEMENT_NODE) return;
+            if (node.classList.contains("custom_tfh_alert")) {
+              initAlertElement(node);
+            } else {
+              node.querySelectorAll(".custom_tfh_alert").forEach(initAlertElement);
+            }
+          });
+        });
+      });
+      observer.observe(container, { childList: true, subtree: true });
+    }
   }
 
   setupAlertDismissal();
+
+  window.showUndoFlashMessage = function (message, undoToken, undoLabel = "Undo") {
+    const container = document.getElementById("flash_messages_container");
+    if (!container) return;
+
+    container.replaceChildren();
+
+    const alertEl = document.createElement("div");
+    const hasUndo = Boolean(undoToken);
+    alertEl.className = "custom_tfh_alert" + (hasUndo ? " custom_tfh_alert--undoable" : "") + " alert alert-dismissible show d-flex align-items-center gap-2";
+    alertEl.setAttribute("role", "alert");
+    alertEl.setAttribute("data-dismiss-delay", hasUndo ? "8500" : "5000");
+
+    const icon = document.createElement("i");
+    icon.className = "fa-solid fa-circle-check flex-shrink-0 alert_text_success";
+    icon.setAttribute("aria-hidden", "true");
+    alertEl.appendChild(icon);
+
+    const body = document.createElement("div");
+    body.className = "tfh-alert-body flex-grow-1";
+    const span = document.createElement("span");
+    span.textContent = String(message || "");
+    body.appendChild(span);
+    alertEl.appendChild(body);
+
+    if (hasUndo) {
+      const form = document.createElement("form");
+      form.method = "post";
+      form.action = "/undo";
+      form.className = "tfh-undo-form";
+      form.setAttribute("data-turbo", "false");
+
+      const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+      if (csrfMeta && csrfMeta.content) {
+        const csrfInput = document.createElement("input");
+        csrfInput.type = "hidden";
+        csrfInput.name = "authenticity_token";
+        csrfInput.value = csrfMeta.content;
+        form.appendChild(csrfInput);
+      }
+
+      const tokenInput = document.createElement("input");
+      tokenInput.type = "hidden";
+      tokenInput.name = "token";
+      tokenInput.value = String(undoToken);
+      form.appendChild(tokenInput);
+
+      const undoBtn = document.createElement("button");
+      undoBtn.type = "submit";
+      undoBtn.className = "tfh-undo-btn";
+
+      const undoIcon = document.createElement("i");
+      undoIcon.className = "fa-solid fa-rotate-left";
+      undoIcon.setAttribute("aria-hidden", "true");
+      undoBtn.appendChild(undoIcon);
+
+      const labelEl = document.createElement("span");
+      labelEl.textContent = String(undoLabel || "Undo");
+      undoBtn.appendChild(labelEl);
+
+      form.appendChild(undoBtn);
+      alertEl.appendChild(form);
+    }
+
+    const closeBtn = document.createElement("button");
+    closeBtn.type = "button";
+    closeBtn.className = "tfh-alert-close";
+    closeBtn.setAttribute("aria-label", "Dismiss notification");
+    const closeIcon = document.createElement("i");
+    closeIcon.className = "fa-solid fa-xmark";
+    closeIcon.setAttribute("aria-hidden", "true");
+    closeBtn.appendChild(closeIcon);
+    alertEl.appendChild(closeBtn);
+
+    container.appendChild(alertEl);
+    initAlertElement(alertEl);
+  };
 
   // Zoom link
   $('.zoom-link').off('click.zoom').on('click.zoom', function (e) {

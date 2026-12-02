@@ -93,18 +93,45 @@ class TaxSubmissionsController < ApplicationController
   end
 
   def update
+    previous_state = {
+      "reviewed" => @tax_submission.reviewed?,
+      "processed" => @tax_submission.processed?,
+      "archived" => @tax_submission.archived?
+    }
+
     if @tax_submission.update(tax_submission_params)
+      changed_previous = {}
       if @tax_submission.saved_change_to_reviewed?
+        changed_previous["reviewed"] = previous_state["reviewed"]
         ActivityLogger.log_tax_status_updated(@tax_submission, current_user, "reviewed", @tax_submission.reviewed?)
       end
       if @tax_submission.saved_change_to_processed?
+        changed_previous["processed"] = previous_state["processed"]
         ActivityLogger.log_tax_status_updated(@tax_submission, current_user, "processed", @tax_submission.processed?)
       end
       if @tax_submission.saved_change_to_archived?
+        changed_previous["archived"] = previous_state["archived"]
         ActivityLogger.log_tax_status_updated(@tax_submission, current_user, "archived", @tax_submission.archived?)
       end
       notice = "Submission updated."
       NotificationService.notify_tax_status_updated(@tax_submission, notice, current_user)
+
+      undo_return_to = if params[:redirect_to].present?
+                         sanitize_safe_redirect(params[:redirect_to], tax_submissions_path)
+                       else
+                         safe_return_path(tax_submissions_home_path)
+                       end
+
+      if changed_previous.any?
+        @undo_notice = notice
+        @undo_token = set_undo_flash(
+          action: "tax_submission_update",
+          data: { id: @tax_submission.id, previous: changed_previous },
+          return_to: undo_return_to,
+          now: request.format.js?
+        )
+      end
+
       respond_to do |format|
         format.js
         format.html do
@@ -157,21 +184,41 @@ class TaxSubmissionsController < ApplicationController
     case action_type
     when "archive"
       count = 0
+      changed_ids = []
       submissions.each do |sub|
+        was_archived = sub.archived?
         if sub.update(archived: true)
           count += 1
+          changed_ids << sub.id unless was_archived
           ActivityLogger.log_tax_status_updated(sub, current_user, "archived", true)
         end
+      end
+      if changed_ids.any? && changed_ids.size <= UndoActionService::MAX_BULK_IDS
+        set_undo_flash(
+          action: "tax_submissions_bulk_archive",
+          data: { ids: changed_ids },
+          return_to: safe_return_path(tax_submissions_home_path)
+        )
       end
       notice = "Successfully archived #{count} #{'submission'.pluralize(count)}."
       redirect_back fallback_location: tax_submissions_home_path, status: :see_other, notice: notice
     when "unarchive"
       count = 0
+      changed_ids = []
       submissions.each do |sub|
+        was_archived = sub.archived?
         if sub.update(archived: false)
           count += 1
+          changed_ids << sub.id if was_archived
           ActivityLogger.log_tax_status_updated(sub, current_user, "archived", false)
         end
+      end
+      if changed_ids.any? && changed_ids.size <= UndoActionService::MAX_BULK_IDS
+        set_undo_flash(
+          action: "tax_submissions_bulk_unarchive",
+          data: { ids: changed_ids },
+          return_to: safe_return_path(tax_submissions_home_path)
+        )
       end
       notice = "Successfully unarchived #{count} #{'submission'.pluralize(count)}."
       redirect_back fallback_location: tax_submissions_home_path, status: :see_other, notice: notice

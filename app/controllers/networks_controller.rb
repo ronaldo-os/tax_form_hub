@@ -40,14 +40,31 @@ class NetworksController < ApplicationController
     end
 
     if params[:query].present?
-      msg = "%#{params[:query]}%"
-      existing_ids = current_user.connected_company_ids
-      existing_ids += current_user.company_ids
+      cleaned_query = params[:query].to_s.strip
+      msg = "%#{cleaned_query}%"
+      connected_company_ids = current_user.connected_company_ids
+      own_company_ids = (current_user.company_ids + [current_user.company_id]).compact.uniq
+      existing_ids = (connected_company_ids + own_company_ids).uniq
 
-      @search_results = Company.with_attached_profile_image
-                               .where("name ILIKE ?", msg)
-                               .where.not(id: existing_ids)
-                               .limit(20)
+      if cleaned_query.match?(INVITE_EMAIL_REGEX)
+        normalized_email = cleaned_query.downcase
+        matched_companies = find_companies_by_email(normalized_email)
+
+        if normalized_email == current_user.email.to_s.downcase || matched_companies.any? { |c| own_company_ids.include?(c.id) }
+          @own_company_match = true
+          @search_results = []
+        elsif (connected_match = matched_companies.find { |c| connected_company_ids.include?(c.id) })
+          @already_connected_match = connected_match
+          @search_results = []
+        else
+          @search_results = matched_companies.reject { |c| existing_ids.include?(c.id) }
+        end
+      else
+        @search_results = Company.with_attached_profile_image
+                                 .where("name ILIKE ?", msg)
+                                 .where.not(id: existing_ids)
+                                 .limit(20)
+      end
     end
 
     respond_to do |format|
@@ -87,6 +104,7 @@ class NetworksController < ApplicationController
     @network = current_user.networks.build(company: company)
 
     if @network.save
+      set_undo_flash(action: "network_add", data: { company_id: company.id }, return_to: networks_path)
       redirect_to networks_path, status: :see_other, notice: "#{company.name} added to your network."
     else
       redirect_to networks_path(query: params[:query]), status: :see_other, alert: "Failed to add company."
@@ -99,8 +117,10 @@ class NetworksController < ApplicationController
 
   def destroy
     @network = current_user.networks.find(params[:id])
+    company_id = @network.company_id
     company_name = @network.company.name
     @network.destroy
+    set_undo_flash(action: "network_remove", data: { company_id: company_id }, return_to: networks_path)
     redirect_to networks_path, status: :see_other, notice: "#{company_name} removed from your network."
   end
 
@@ -132,27 +152,37 @@ class NetworksController < ApplicationController
 
     # Check if the company or user is already registered on Tax Form Hub
     existing_user = User.find_by("LOWER(email) = ?", email)
-    existing_company = Company.find_by("LOWER(email_address) = ?", email) ||
-                       existing_user&.company ||
-                       existing_user&.companies&.first
+    candidate_companies = find_companies_by_email(email)
+    own_company_ids = (current_user.company_ids + [current_user.company_id]).compact.uniq
+    connected_company_ids = current_user.connected_company_ids
 
-    if existing_company.present?
-      if current_user.companies.include?(existing_company) || current_user.company_id == existing_company.id
-        redirect_to networks_path, status: :see_other, alert: "You cannot invite your own company."
-        return
-      end
+    if candidate_companies.any? { |c| own_company_ids.include?(c.id) }
+      redirect_to networks_path, status: :see_other, alert: "You cannot invite your own company."
+      return
+    end
 
-      if current_user.connected_companies.include?(existing_company)
-        redirect_to networks_path, status: :see_other, notice: "#{existing_company.name} is already in your network."
-        return
-      end
+    if (already_connected_company = candidate_companies.find { |c| connected_company_ids.include?(c.id) })
+      redirect_to networks_path,
+                  status: :see_other,
+                  alert: "You are already connected with #{already_connected_company.name} (#{email})."
+      return
+    end
 
+    if (existing_company = candidate_companies.first)
       network = current_user.networks.build(company: existing_company)
       if network.save
+        set_undo_flash(action: "network_add", data: { company_id: existing_company.id }, return_to: networks_path)
         redirect_to networks_path, status: :see_other, notice: "#{existing_company.name} is already registered and has been added to your network."
       else
         redirect_to networks_path, status: :see_other, alert: "Unable to connect with #{existing_company.name}."
       end
+      return
+    end
+
+    if existing_user.present?
+      redirect_to networks_path,
+                  status: :see_other,
+                  alert: "#{email} is already registered on Tax Form Hub, but has not set up a company profile yet."
       return
     end
 
@@ -204,5 +234,24 @@ class NetworksController < ApplicationController
       Rails.logger.error "[NetworksController#invite] Failed to queue invitation email: #{e.class} - #{e.message}"
       redirect_to networks_path, status: :see_other, alert: "Unable to send the invitation right now. Please try again later."
     end
+  end
+
+  private
+
+  def find_companies_by_email(email)
+    normalized_email = email.to_s.strip.downcase
+    return [] if normalized_email.blank?
+
+    companies = Company.with_attached_profile_image
+                       .where("LOWER(email_address) = ?", normalized_email)
+                       .to_a
+
+    user = User.find_by("LOWER(email) = ?", normalized_email)
+    if user
+      companies << user.company if user.company.present?
+      companies.concat(user.companies.with_attached_profile_image.to_a)
+    end
+
+    companies.compact.uniq(&:id)
   end
 end

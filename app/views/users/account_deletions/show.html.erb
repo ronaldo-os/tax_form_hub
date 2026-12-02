@@ -1,0 +1,68 @@
+<% content_for :page_title, "Confirm Account Deletion" %>
+<% content_for :stylesheets do %>
+  <%= stylesheet_link_tag "profile", media: "all" %>
+<% end %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+
+<div class="container py-4 py-md-5 profile-edit-container">
+  <div class="account-deletion-confirm-card p-4 p-md-5">
+    <div class="mb-4">
+      <div class="profile-danger-label mb-1">Permanent Action</div>
+      <h1 class="h4 fw-bold mb-1">Confirm account deletion</h1>
+      <p class="profile-delete-modal-subtitle mb-0">
+        Type <strong>DELETE</strong> below to permanently delete your account.
+      </p>
+    </div>
+
+    <div class="account-deletion-summary mb-4">
+      <div class="account-deletion-summary-row">
+        <span class="text-muted">Account</span>
+        <strong class="text-break"><%= @target_user.email %></strong>
+      </div>
+      <div class="account-deletion-summary-row">
+        <span class="text-muted">Link expires</span>
+        <strong class="tabular-nums">
+          in <%= distance_of_time_in_words(Time.current, @expires_at) %> (<%= @expires_at.in_time_zone.strftime("%b %d, %Y at %I:%M %p %Z") %>)
+        </strong>
+      </div>
+      <div class="account-deletion-summary-row">
+        <span class="text-muted">Data to delete</span>
+        <span class="tabular-nums">
+          <%= pluralize(@companies_count, "company") %>,
+          <%= pluralize(@invoices_count, "invoice") %>,
+          <%= pluralize(@networks_count, "network") %>
+        </span>
+      </div>
+    </div>
+
+    <div class="profile-delete-warning-box mb-4">
+      <strong>Cannot be undone.</strong> All companies, invoices, tax submissions, networks, and notifications will be permanently removed.
+    </div>
+
+    <%= form_with url: confirm_profile_deletion_path, method: :delete, local: true, id: "confirm_account_deletion_form", data: { turbo: false } do %>
+      <%= hidden_field_tag :token, @token %>
+
+      <div class="mb-4">
+        <%= label_tag :confirmation_text, "Type DELETE to confirm", class: "form-label profile-delete-field-label" %>
+        <%= text_field_tag :confirmation_text, nil,
+              id: "confirmation_text",
+              class: "form-control",
+              placeholder: "DELETE",
+              autocomplete: "off",
+              required: true %>
+      </div>
+
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <%= link_to(user_signed_in? ? edit_profile_path : new_user_session_path, class: "btn btn-sm profile-delete-cancel-btn px-3") do %>
+          Cancel
+        <% end %>
+
+        <button type="submit" class="btn btn-sm profile-delete-submit-btn px-3" id="confirm_permanent_delete_btn">
+          Delete my account
+        </button>
+      </div>
+    <% end %>
+  </div>
+</div>

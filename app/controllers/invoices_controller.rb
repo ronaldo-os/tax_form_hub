@@ -754,9 +754,13 @@ class InvoicesController < ApplicationController
       redirect_to invoices_path(tab: tab), status: :see_other, alert: "Cannot archive an invoice with an associated credit note."
       return
     end
+    was_archived = invoice.archived?
     invoice.update(archived: true)
     ActivityLogger.log_archived(invoice, current_user)
     tab = params[:tab] || (invoice.invoice_type == "purchase" ? "purchase-invoices" : "sales-invoices")
+    if !was_archived && invoice.archived?
+      set_undo_flash(action: "invoice_archive", data: { id: invoice.id }, return_to: invoices_path(tab: tab))
+    end
     redirect_to invoices_path(tab: tab), status: :see_other, notice: "Invoice archived."
   end
 
@@ -767,9 +771,13 @@ class InvoicesController < ApplicationController
       redirect_to invoices_path(tab: tab), status: :see_other, alert: "Cannot unarchive an invoice with an associated credit note."
       return
     end
+    was_archived = invoice.archived?
     invoice.update(archived: false)
     ActivityLogger.log_unarchived(invoice, current_user)
     tab = params[:tab] || (invoice.invoice_type == "purchase" ? "purchase-invoices" : "sales-invoices")
+    if was_archived && !invoice.archived?
+      set_undo_flash(action: "invoice_unarchive", data: { id: invoice.id }, return_to: invoices_path(tab: tab))
+    end
     redirect_to invoices_path(tab: tab), status: :see_other, notice: "Invoice unarchived."
   end
 
@@ -944,15 +952,22 @@ class InvoicesController < ApplicationController
     when "archive"
       archived_count = 0
       skipped_count = 0
+      changed_ids = []
       invoices.each do |inv|
+        was_archived = inv.archived?
         if inv.has_associated_credit_note?
           skipped_count += 1
         elsif inv.update(archived: true)
           archived_count += 1
+          changed_ids << inv.id unless was_archived
           ActivityLogger.log_archived(inv, current_user)
         else
           skipped_count += 1
         end
+      end
+
+      if changed_ids.any? && changed_ids.size <= UndoActionService::MAX_BULK_IDS
+        set_undo_flash(action: "invoices_bulk_archive", data: { ids: changed_ids }, return_to: invoices_path(tab: tab))
       end
 
       if archived_count > 0 && skipped_count > 0
@@ -969,15 +984,22 @@ class InvoicesController < ApplicationController
     when "unarchive"
       unarchived_count = 0
       skipped_count = 0
+      changed_ids = []
       invoices.each do |inv|
+        was_archived = inv.archived?
         if inv.has_associated_credit_note?
           skipped_count += 1
         elsif inv.update(archived: false)
           unarchived_count += 1
+          changed_ids << inv.id if was_archived
           ActivityLogger.log_unarchived(inv, current_user)
         else
           skipped_count += 1
         end
+      end
+
+      if changed_ids.any? && changed_ids.size <= UndoActionService::MAX_BULK_IDS
+        set_undo_flash(action: "invoices_bulk_unarchive", data: { ids: changed_ids }, return_to: invoices_path(tab: tab))
       end
 
       if unarchived_count > 0 && skipped_count > 0
@@ -1034,6 +1056,7 @@ class InvoicesController < ApplicationController
 
       updated_count = 0
       skipped_count = 0
+      changed_status_entries = []
 
       invoices.each do |inv|
         # Associated credit note prevents changing status to paid/approved/rejected
@@ -1057,6 +1080,9 @@ class InvoicesController < ApplicationController
         prev_status = inv.status
         if inv.update(status: target_status)
           updated_count += 1
+          if %w[mark_sent mark_draft].include?(action_type) && prev_status != target_status
+            changed_status_entries << [inv.id, prev_status]
+          end
 
           if target_status == "paid"
             sale_company_id = inv.user.company&.id || inv.user.companies.first&.id
@@ -1099,6 +1125,10 @@ class InvoicesController < ApplicationController
         else
           skipped_count += 1
         end
+      end
+
+      if changed_status_entries.any? && changed_status_entries.size <= UndoActionService::MAX_BULK_IDS
+        set_undo_flash(action: "invoices_bulk_status", data: { entries: changed_status_entries }, return_to: invoices_path(tab: tab))
       end
 
       status_label = target_status.capitalize

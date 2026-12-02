@@ -216,4 +216,26 @@ class UniformEmailsTest < ActionMailer::TestCase
     refute_includes html, "<img src=x"
     assert_includes html, "&lt;img src=x onerror=alert(1)&gt;"
   end
+
+  test "AccountMailer deletion verification and completion emails share uniform design and show 30-minute expiry" do
+    verify_mail = AccountMailer.deletion_verification(@recipient, "verify-delete-token-xyz")
+    assert_uniform_email_design(
+      verify_mail,
+      expected_category: "Account Security",
+      expected_text: "Confirm Account Deletion",
+      expected_plain_text: "verify account deletion"
+    )
+    assert_includes verify_mail.html_part.decoded, "30 minutes"
+    assert_includes verify_mail.html_part.decoded, "Expires At"
+    assert_includes verify_mail.html_part.decoded, "verify-delete-token-xyz"
+    assert_includes verify_mail.text_part.decoded, "Link Valid For: 30 minutes"
+    assert_includes verify_mail.text_part.decoded, "verify-delete-token-xyz"
+
+    deleted_mail = AccountMailer.account_deleted(email: @recipient.email, display_name: @recipient.display_name)
+    assert_uniform_email_design(
+      deleted_mail,
+      expected_category: "Account Security",
+      expected_text: @recipient.email
+    )
+  end
 end

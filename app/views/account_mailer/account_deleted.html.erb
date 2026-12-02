@@ -1,0 +1,16 @@
+<% content_for :email_title, "Account Deleted" %>
+<% content_for :email_category, "Account Security" %>
+<% content_for :email_accent, "primary" %>
+<% content_for :email_preheader, "Your Tax Form Hub account has been permanently deleted." %>
+<% content_for :email_footer_note, "Final confirmation of your Tax Form Hub account deletion." %>
+
+<%= render "shared/mailer/header",
+      title: "Account deleted",
+      subtitle: "Your Tax Form Hub account and all associated data have been permanently removed.",
+      status_label: "Completed",
+      status_tone: :primary %>
+
+<%= render "shared/mailer/details_table", rows: [
+      { label: "Deleted Account", value: @email, emphasize: true },
+      { label: "Completed On", value: email_expiration_timestamp(Time.current) }
+    ] %>
