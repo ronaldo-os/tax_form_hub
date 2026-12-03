@@ -43,8 +43,57 @@ class EditProfileUnsavedChangesTest < ActionDispatch::IntegrationTest
     # Back button
     assert_select "a[data-behavior='back-button']"
 
-    # Submit button
-    assert_select "button#update-profile-btn[type='submit']"
+    # Submit button (disabled by default until changes are made)
+    assert_select "button#update-profile-btn[type='submit'][disabled]"
+
+    # Avatar actions (inline Change photo button + Remove text link)
+    assert_select "label#change_photo_btn[for='profile_image_input']", text: "Change photo"
+    assert_select "button#remove_profile_image_btn", text: "Remove"
+    assert_select "input#remove_profile_image_input[type='hidden'][value='0']"
+
+    # Smart save bar with Discard action
+    assert_select "#profile_save_bar button#discard-profile-btn", text: "Discard"
+  end
+
+  test "validation errors render inline beneath inputs without top-of-page alert banner" do
+    sign_in @user
+    put profile_path, params: {
+      user: {
+        email: "not-a-valid-email",
+        currency: "PHP"
+      }
+    }
+
+    assert_response :unprocessable_entity
+    assert_nil flash[:alert]
+    assert_select "#user_email.is-invalid"
+    assert_select "#user_email_error", text: /invalid/i
+    assert_select "#profile_save_bar.is-dirty"
+    assert_select "button#update-profile-btn:not([disabled])"
+  end
+
+  test "removing profile photo purges attached image cleanly" do
+    @user.profile_image.attach(
+      io: StringIO.new("\x89PNG\r\n\x1A\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1F\x15\xC4\x89\x00\x00\x00\nIDATx\x9Cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xB4\x00\x00\x00\x00IEND\xAEB`\x82"),
+      filename: "avatar.png",
+      content_type: "image/png"
+    )
+    assert @user.profile_image.attached?
+
+    sign_in @user
+    get edit_profile_path
+    assert_response :success
+    assert_select "button#remove_profile_image_btn:not(.d-none)"
+
+    put profile_path, params: {
+      user: {
+        email: @user.email,
+        currency: @user.currency,
+        remove_profile_image: "1"
+      }
+    }
+    assert_redirected_to edit_profile_path
+    assert_not @user.reload.profile_image.attached?
   end
 
   test "edit profile page includes turbo-cache-control no-cache to prevent dirty cache retention" do

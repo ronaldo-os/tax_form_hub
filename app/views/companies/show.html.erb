@@ -1,416 +1,435 @@
-<% 
-  if current_user && current_user.companies.include?(@company)
+<%
+  is_owner = current_user && current_user.companies.include?(@company)
+  if is_owner
     add_breadcrumb "Company Profile", companies_path
     add_breadcrumb @company.name.presence || "Visitor View"
   else
     add_breadcrumb "Networks", networks_path
     add_breadcrumb @company.name.presence || "Company Profile"
   end
+
+  has_attached_image = @company.profile_image.attached? && @company.profile_image.attachment&.persisted?
+  initials = @company.name.present? ? @company.name.strip[0..1].upcase : "CO"
+  industry_label = Company::INDUSTRIES.find { |label, value, _| value == @company.industry }&.first
+  size_label = Company::SIZES.find { |label, value, _| value == @company.size }&.first
+  ownership_label = Company::OWNERSHIPS.find { |label, value, _| value == @company.ownership }&.first
+  location_summary = [@company.address, @company.country].select(&:present?).join(", ")
+  full_website_url = if @company.website.present?
+                       @company.website =~ /\Ahttps?:\/\//i ? @company.website : "https://#{@company.website}"
+                     end
+  recommendations_list = @recommendations || @company.recommendations.includes(:user).order(created_at: :desc)
 %>
 <% content_for :page_title, @company.name.presence || "Company Profile" %>
 <% content_for :stylesheets do %>
   <%= stylesheet_link_tag "company", media: "all" %>
 <% end %>
 
-<% if current_user && current_user.companies.include?(@company) %>
-  <div id="visitor-note" class="visitor-note shadow-sm">
-    <div class="container d-flex align-items-center justify-content-center gap-2">
-      <i class="fa-solid fa-eye me-1"></i>
-      <span>You are currently viewing your profile as visitors see it.</span>
-      <b>
-        <%= link_to companies_path(id: @company.slug), class: "view-as-me ms-1 d-inline-flex align-items-center gap-1", id: "exit-visitor-mode" do %>
-          <i class="fa-solid fa-arrow-left me-1.5"></i><span>Exit Visitor Mode</span>
+<div class="companies-page company-show-page container-fluid px-3 px-md-4 py-4">
+  <% if is_owner %>
+    <div id="visitor-note" class="visitor-note mb-4" role="status">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="d-inline-flex align-items-center gap-2">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+            <circle cx="12" cy="12" r="3"/>
+          </svg>
+          <span>You are currently viewing your profile as visitors see it.</span>
+        </div>
+        <%= link_to companies_path(id: @company.slug), class: "view-as-me d-inline-flex align-items-center gap-1", id: "exit-visitor-mode" do %>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 12H5"/>
+            <path d="m12 19-7-7 7-7"/>
+          </svg>
+          <span>Exit Visitor Mode</span>
         <% end %>
-      </b>
+      </div>
     </div>
-  </div>
-<% end %>
+  <% end %>
 
-<div class="container py-4 py-md-3">
   <div id="company_show_skeleton">
     <%= render "companies/show_skeleton" %>
   </div>
 
   <div id="company_show_content" style="display: none;">
-  <!-- Hero Banner Header -->
-  <div class="company-hero-card mb-4">
-    <div class="company-hero-banner"></div>
-    <div class="company-hero-body">
-      <div class="d-flex flex-column flex-md-row align-items-center align-items-md-end justify-content-between gap-3">
-        
-        <!-- Avatar & Main Title Info -->
-        <div class="d-flex flex-column flex-md-row align-items-center align-items-md-end gap-3 text-center text-md-start w-100 min-w-0">
-          <div class="company-avatar-wrapper flex-shrink-0">
-            <% if @company.profile_image.attached? && @company.profile_image.attachment&.persisted? %>
-              <%= image_tag(
-                url_for(@company.profile_image),
-                class: "company-hero-avatar",
-                alt: @company.name.presence || "Company Logo",
-                loading: "lazy"
-              ) %>
-            <% else %>
-              <% initials = @company.name.present? ? @company.name.strip[0..1].upcase : "CO" %>
-              <div class="company-hero-avatar company-hero-avatar-initials d-flex align-items-center justify-content-center fw-bold text-white shadow-sm" title="<%= @company.name %>">
-                <%= initials %>
+    <!-- Preserved Hero Banner Header Card (De-AI'd: Flat Neutral Cover Strip, 1px Border, No Gradient/Glow) -->
+    <div class="company-hero-card mb-4">
+      <div class="company-hero-banner"></div>
+      <div class="company-hero-body">
+        <div class="d-flex flex-column flex-md-row align-items-center align-items-md-end justify-content-between gap-3">
+
+          <!-- Avatar & Main Title Info -->
+          <div class="d-flex flex-column flex-md-row align-items-center align-items-md-end gap-3 text-center text-md-start w-100 min-w-0">
+            <div class="company-avatar-wrapper flex-shrink-0">
+              <% if has_attached_image %>
+                <%= image_tag(
+                  url_for(@company.profile_image),
+                  class: "company-hero-avatar",
+                  alt: @company.name.presence || "Company Logo",
+                  loading: "lazy"
+                ) %>
+              <% else %>
+                <div class="company-hero-avatar company-hero-avatar-initials d-flex align-items-center justify-content-center" title="<%= @company.name %>">
+                  <%= initials %>
+                </div>
+              <% end %>
+            </div>
+
+            <div class="min-w-0 flex-grow-1 pb-1">
+              <h1 class="company-hero-title mb-2">
+                <%= @company.name.presence || "No Company Name" %>
+              </h1>
+
+              <!-- Restrained Flat Stat Chips -->
+              <div class="d-flex flex-wrap align-items-center gap-2 company-stat-chips-group">
+                <% if industry_label.present? %>
+                  <span class="company-stat-chip">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect width="16" height="20" x="4" y="2" rx="2" ry="2"/>
+                      <path d="M9 22v-4h6v4"/>
+                    </svg>
+                    <span><%= industry_label %></span>
+                  </span>
+                <% end %>
+
+                <% if size_label.present? %>
+                  <span class="company-stat-chip tabular-nums">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                      <circle cx="9" cy="7" r="4"/>
+                    </svg>
+                    <span><%= size_label %></span>
+                  </span>
+                <% end %>
+
+                <% if ownership_label.present? %>
+                  <span class="company-stat-chip">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect width="20" height="14" x="2" y="7" rx="2" ry="2"/>
+                      <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+                    </svg>
+                    <span><%= ownership_label %></span>
+                  </span>
+                <% end %>
+
+                <% if @company.country.present? %>
+                  <span class="company-stat-chip">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="10"/>
+                      <path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/>
+                      <path d="M2 12h20"/>
+                    </svg>
+                    <span><%= @company.country %></span>
+                  </span>
+                <% end %>
               </div>
+            </div>
+          </div>
+
+          <!-- Quick Action Buttons (Clear Hierarchy: Secondary Outline + 1 Primary CTA) -->
+          <div class="d-flex flex-wrap align-items-center gap-2 company-actions-wrapper flex-shrink-0 pt-2 pt-md-0">
+            <% if full_website_url.present? %>
+              <a href="<%= full_website_url %>" target="_blank" rel="noopener noreferrer" class="co-btn-secondary">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M15 3h6v6"/>
+                  <path d="M10 14 21 3"/>
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                </svg>
+                <span>Visit Website</span>
+              </a>
             <% end %>
-            <span class="company-verified-badge" title="Active Network Company">
-              <i class="fa-solid fa-check"></i>
+
+            <button id="share-company-btn" type="button" class="co-btn-secondary">
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/>
+                <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/>
+              </svg>
+              <span>Share</span>
+            </button>
+
+            <% if is_owner %>
+              <%= link_to companies_path(id: @company.slug), class: "co-btn-primary" do %>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M12 20h9"/>
+                  <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
+                </svg>
+                <span>Edit Profile</span>
+              <% end %>
+            <% end %>
+          </div>
+
+        </div>
+      </div>
+    </div>
+
+    <!-- Preserved 2-Column Main Content Grid (8 cols + 4 cols) -->
+    <div class="row g-4">
+      <!-- Left / Main Column (8 cols) -->
+      <div class="col-lg-8">
+        <!-- Card 1: Company Overview -->
+        <div class="company-card mb-4">
+          <div class="company-card-header">
+            <h2 class="card-title">
+              <svg class="co-header-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                <path d="M14 2v6h6"/>
+                <path d="M16 13H8"/>
+                <path d="M16 17H8"/>
+                <path d="M10 9H8"/>
+              </svg>
+              <span>Company Overview</span>
+            </h2>
+          </div>
+          <div class="company-card-body">
+            <% if @company.description.present? %>
+              <p class="mb-0 co-overview-text"><%= @company.description %></p>
+            <% else %>
+              <p class="mb-0 co-empty-copy">No company description provided.</p>
+            <% end %>
+          </div>
+        </div>
+
+        <!-- Card 2: Business & Legal Details -->
+        <div class="company-card mb-4">
+          <div class="company-card-header">
+            <h2 class="card-title">
+              <svg class="co-header-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="20" height="14" x="2" y="5" rx="2"/>
+                <path d="M6 12h4"/>
+                <path d="M14 10h4"/>
+                <path d="M14 14h4"/>
+              </svg>
+              <span>Business &amp; Legal Details</span>
+            </h2>
+          </div>
+          <div class="company-card-body">
+            <div class="row g-3">
+              <div class="col-sm-6 col-md-4">
+                <div class="legal-data-box">
+                  <div class="label-text"><%= @company.tax_id_type.presence || "Tax ID" %></div>
+                  <div class="value-text tabular-nums"><%= @company.tax_id_number.presence || "N/A" %></div>
+                </div>
+              </div>
+
+              <div class="col-sm-6 col-md-4">
+                <div class="legal-data-box">
+                  <div class="label-text"><%= @company.company_id_type.presence || "Company Registration ID" %></div>
+                  <div class="value-text tabular-nums"><%= @company.company_id_number.presence || "N/A" %></div>
+                </div>
+              </div>
+
+              <div class="col-sm-6 col-md-4">
+                <div class="legal-data-box">
+                  <div class="label-text">Share Capital</div>
+                  <div class="value-text tabular-nums"><%= @company.share_capital.present? ? number_to_currency(@company.share_capital, unit: "PHP ") : "N/A" %></div>
+                </div>
+              </div>
+
+              <div class="col-sm-6 col-md-4">
+                <div class="legal-data-box">
+                  <div class="label-text">Global Location Number (GLN)</div>
+                  <div class="value-text tabular-nums"><%= @company.gln.presence || "N/A" %></div>
+                </div>
+              </div>
+
+              <div class="col-sm-6 col-md-4">
+                <div class="legal-data-box">
+                  <div class="label-text">Internal Identifier</div>
+                  <div class="value-text tabular-nums"><%= @company.internal_identifier.presence || "N/A" %></div>
+                </div>
+              </div>
+
+              <div class="col-12">
+                <div class="legal-data-box">
+                  <div class="label-text">Official Registered Address</div>
+                  <div class="value-text"><%= @company.registration_address.presence || "N/A" %></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Card 3: Recommendations -->
+        <div class="company-card mb-4" id="recommendations-section">
+          <div class="company-card-header">
+            <h2 class="card-title">
+              <svg class="co-header-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+              </svg>
+              <span>Recommendations</span>
+            </h2>
+            <span class="co-count-badge tabular-nums">
+              <%= recommendations_list.size %>
             </span>
           </div>
-
-          <div class="min-w-0 flex-grow-1 pb-1">
-            <h1 class="company-hero-title mb-2">
-              <%= @company.name.presence || "No Company Name" %>
-            </h1>
-
-            <!-- Stat Chips -->
-            <div class="d-flex flex-wrap align-items-center gap-2 company-stat-chips-group">
-              <% industry_label = Company::INDUSTRIES.find { |label, value, _| value == @company.industry }&.first %>
-              <% if industry_label.present? %>
-                <span class="company-stat-chip">
-                  <i class="fa-solid fa-laptop"></i>
-                  <%= industry_label %>
-                </span>
-              <% end %>
-
-              <% size_label = Company::SIZES.find { |label, value, _| value == @company.size }&.first %>
-              <% if size_label.present? %>
-                <span class="company-stat-chip">
-                  <i class="fa-solid fa-users"></i>
-                  <%= size_label %>
-                </span>
-              <% end %>
-
-              <% ownership_label = Company::OWNERSHIPS.find { |label, value, _| value == @company.ownership }&.first %>
-              <% if ownership_label.present? %>
-                <span class="company-stat-chip">
-                  <i class="fa-solid fa-briefcase"></i>
-                  <%= ownership_label %>
-                </span>
-              <% end %>
-
-              <% if @company.country.present? %>
-                <span class="company-stat-chip">
-                  <i class="fa-solid fa-globe"></i>
-                  <%= @company.country %>
-                </span>
-              <% end %>
-            </div>
-          </div>
-        </div>
-
-        <!-- Quick Action Buttons -->
-        <div class="d-flex flex-wrap align-items-center gap-2 company-actions-wrapper flex-shrink-0 pt-2 pt-md-0">
-          <% if @company.website.present? %>
-            <% full_url = @company.website =~ /\Ahttp(s)?:\/\// ? @company.website : "https://#{@company.website}" %>
-            <a href="<%= full_url %>" target="_blank" rel="noopener noreferrer" class="btn btn-outline-primary rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center">
-              <i class="fa-solid fa-arrow-up-right-from-square"></i>
-              <span>Visit Website</span>
-            </a>
-          <% end %>
-
-          <button id="share-company-btn" type="button" class="btn btn-light rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center shadow-sm">
-            <i class="fa-solid fa-share-nodes"></i>
-            <span>Share</span>
-          </button>
-
-          <% if current_user && current_user.companies.include?(@company) %>
-            <%= link_to companies_path(id: @company.slug), class: "btn btn-primary rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center" do %>
-              <i class="fa-solid fa-pen-to-square"></i>
-              <span>Edit Profile</span>
-            <% end %>
-          <% end %>
-        </div>
-
-      </div>
-    </div>
-  </div>
-
-  <!-- Main Content Grid -->
-  <div class="row g-4">
-    
-    <!-- Left / Main Column (8 cols) -->
-    <div class="col-lg-8">
-      
-      <!-- Company Overview / Description Card -->
-      <div class="company-card mb-4">
-        <div class="company-card-header">
-          <h2 class="card-title">
-            <i class="fa-solid fa-building-user text-primary"></i>
-            Company Overview
-          </h2>
-        </div>
-        <div class="company-card-body">
-          <% if @company.description.present? %>
-            <p class="mb-0 text-secondary leading-relaxed" style="white-space: pre-wrap; font-size: 0.98rem;"><%= @company.description %></p>
-          <% else %>
-            <div class="text-muted text-center py-4">
-              <i class="fa-solid fa-align-left fs-3 mb-2 d-block opacity-50"></i>
-              <p class="mb-0 fst-italic">No detailed description provided for this company.</p>
-            </div>
-          <% end %>
-        </div>
-      </div>
-
-      <!-- Business & Legal Identifiers Card -->
-      <div class="company-card mb-4">
-        <div class="company-card-header">
-          <h2 class="card-title">
-            <i class="fa-solid fa-id-card text-primary"></i>
-            Business & Legal Details
-          </h2>
-        </div>
-        <div class="company-card-body">
-          <div class="row g-3">
-            
-            <!-- Tax ID -->
-            <div class="col-sm-6 col-md-4">
-              <div class="legal-data-box">
-                <div class="label-text"><%= @company.tax_id_type.presence || "Tax ID" %></div>
-                <div class="value-text"><%= @company.tax_id_number.presence || "N/A" %></div>
-              </div>
-            </div>
-
-            <!-- Company ID -->
-            <div class="col-sm-6 col-md-4">
-              <div class="legal-data-box">
-                <div class="label-text"><%= @company.company_id_type.presence || "Company Registration ID" %></div>
-                <div class="value-text"><%= @company.company_id_number.presence || "N/A" %></div>
-              </div>
-            </div>
-
-            <!-- Share Capital -->
-            <div class="col-sm-6 col-md-4">
-              <div class="legal-data-box">
-                <div class="label-text">Share Capital</div>
-                <div class="value-text"><%= @company.share_capital.present? ? number_to_currency(@company.share_capital, unit: "") : "N/A" %></div>
-              </div>
-            </div>
-
-            <!-- GLN -->
-            <div class="col-sm-6 col-md-4">
-              <div class="legal-data-box">
-                <div class="label-text">Global Location Number (GLN)</div>
-                <div class="value-text"><%= @company.gln.presence || "N/A" %></div>
-              </div>
-            </div>
-
-            <!-- Internal Identifier -->
-            <div class="col-sm-6 col-md-4">
-              <div class="legal-data-box">
-                <div class="label-text">Internal Identifier</div>
-                <div class="value-text"><%= @company.internal_identifier.presence || "N/A" %></div>
-              </div>
-            </div>
-
-            <!-- Registration Address -->
-            <div class="col-12">
-              <div class="legal-data-box">
-                <div class="label-text">Official Registered Address</div>
-                <div class="value-text"><%= @company.registration_address.presence || "N/A" %></div>
-              </div>
-            </div>
-
-          </div>
-        </div>
-      </div>
-
-      <!-- Recommendations Card -->
-      <div class="company-card mb-4" id="recommendations-section">
-        <div class="company-card-header">
-          <h2 class="card-title">
-            <i class="fa-solid fa-comments text-primary"></i>
-            Recommendations
-          </h2>
-          <span class="badge bg-primary rounded-pill px-3 py-2 fw-semibold">
-            <%= @recommendations ? @recommendations.size : @company.recommendations.size %>
-          </span>
-        </div>
-        <div class="company-card-body">
-          
-          <!-- Recommendations List -->
-          <% recommendations_list = @recommendations || @company.recommendations.includes(:user).order(created_at: :desc) %>
-          <% if recommendations_list.any? %>
-            <div class="d-flex flex-column gap-3 mb-4">
-              <% recommendations_list.each do |rec| %>
-                <div class="recommendation-item">
-                  <div class="d-flex align-items-center justify-content-between mb-2">
-                    <div class="d-flex align-items-center gap-2 min-w-0">
-                      <div class="recommendation-avatar d-flex align-items-center justify-content-center text-primary fw-bold fs-5 flex-shrink-0">
-                        <%= rec.user.email.first.upcase rescue "U" %>
+          <div class="company-card-body">
+            <% if recommendations_list.any? %>
+              <div class="d-flex flex-column gap-3 mb-4">
+                <% recommendations_list.each do |rec| %>
+                  <div class="recommendation-item">
+                    <div class="d-flex align-items-center justify-content-between gap-2 mb-2 flex-wrap">
+                      <div class="d-flex align-items-center gap-2 min-w-0">
+                        <div class="recommendation-avatar d-flex align-items-center justify-content-center flex-shrink-0">
+                          <%= rec.user&.email&.first&.upcase || "U" %>
+                        </div>
+                        <div class="min-w-0">
+                          <div class="co-rec-email text-truncate"><%= rec.user&.email || "Unknown user" %></div>
+                        </div>
                       </div>
-                      <div class="min-w-0">
-                        <h6 class="fw-bold mb-0 text-truncate" style="font-size: 0.95rem;">
-                          <%= rec.user.email %>
-                        </h6>
-                        <small class="text-muted" style="font-size: 0.78rem;">
-                          <i class="fa-regular fa-clock me-1"></i><%= rec.created_at.strftime("%B %d, %Y") %>
-                        </small>
-                      </div>
+                      <time class="co-rec-date tabular-nums" datetime="<%= rec.created_at.iso8601 %>">
+                        <%= rec.created_at.strftime("%b %d, %Y") %>
+                      </time>
                     </div>
+                    <p class="recommendation-quote"><%= rec.text %></p>
                   </div>
-                  <p class="recommendation-quote"><%= rec.text %></p>
-                </div>
-              <% end %>
-            </div>
-          <% else %>
-            <div class="text-center py-4 mb-4 text-muted">
-              <i class="fa-regular fa-comment-dots fs-2 mb-2 d-block opacity-50"></i>
-              <p class="mb-0 fst-italic">No recommendations written yet for this company.</p>
-            </div>
-          <% end %>
-
-          <!-- Add Recommendation Form -->
-          <hr class="my-4 opacity-25">
-          <h6 class="fw-bold mb-3">Leave a Recommendation</h6>
-          
-          <% if user_signed_in? %>
-            <%= form_with model: [@company, Recommendation.new], local: true do |f| %>
-              <div class="mb-3">
-                <%= f.text_area :text, class: "form-control rounded-3 p-3", rows: 3, placeholder: "Write a genuine recommendation sharing your business experience working with #{@company.name.presence || 'this company'}..." %>
+                <% end %>
               </div>
-              
-              <% if current_user && current_user.companies.include?(@company) %>
-                <div class="d-flex justify-content-between align-items-center">
-                  <small class="text-muted"><i class="fa-solid fa-circle-info me-1 text-warning"></i> Visitor view preview active</small>
-                  <%= button_tag type: "button", id: "recommend-btn", class: "btn btn-primary rounded-pill px-4 fw-semibold d-inline-flex align-items-center gap-2" do %>
-                    <i class="fa-solid fa-paper-plane me-1.5"></i>
-                    <span>Submit Recommendation</span>
-                  <% end %>
-                </div>
-              <% else %>
-                <div class="d-flex justify-content-end">
-                  <%= f.button class: "btn btn-primary rounded-pill px-4 fw-semibold d-inline-flex align-items-center gap-2" do %>
-                    <i class="fa-solid fa-paper-plane me-1.5"></i>
-                    <span>Submit Recommendation</span>
-                  <% end %>
-                </div>
-              <% end %>
+            <% else %>
+              <p class="mb-4 co-empty-copy">No recommendations yet for this company.</p>
             <% end %>
-          <% else %>
-            <div class="p-3 guest-signin-box rounded-3 text-center">
-              <p class="mb-0 small" style="color: var(--text-muted);">
-                Please <%= link_to "sign in to your account", new_user_session_path, class: "fw-bold text-primary" %> to leave a recommendation.
-              </p>
-            </div>
-          <% end %>
 
-        </div>
-      </div>
+            <hr class="co-divider my-4">
+            <h3 class="co-subheading mb-3">Leave a Recommendation</h3>
 
-    </div>
+            <% if user_signed_in? %>
+              <%= form_with model: [@company, Recommendation.new], local: true do |f| %>
+                <div class="mb-3">
+                  <%= f.text_area :text, class: "form-control co-input co-textarea", rows: 3, placeholder: "Share your experience working with #{@company.name.presence || 'this company'}..." %>
+                </div>
 
-    <!-- Right Sidebar Column (4 cols) -->
-    <div class="col-lg-4">
-      
-      <!-- Contact Details Card -->
-      <div class="company-card mb-4">
-        <div class="company-card-header">
-          <h2 class="card-title">
-            <i class="fa-solid fa-address-book text-primary"></i>
-            Contact Information
-          </h2>
-        </div>
-        <div class="company-card-body">
-          <ul class="list-unstyled mb-0 d-flex flex-column gap-3">
-            
-            <!-- Phone -->
-            <li class="d-flex align-items-start gap-3">
-              <div class="info-icon-wrapper">
-                <i class="fa-solid fa-phone"></i>
-              </div>
-              <div class="min-w-0">
-                <small class="text-uppercase text-muted fw-bold d-block mb-1" style="font-size: 0.72rem; letter-spacing: 0.05em;">Phone Number</small>
-                <% if @company.phone.present? %>
-                  <a href="tel:<%= @company.phone %>" class="text-decoration-none fw-semibold text-main text-break" style="font-size: 0.95rem;">
-                    <%= @company.phone %>
-                  </a>
+                <% if is_owner %>
+                  <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+                    <span class="co-rec-hint">Visitor view preview active</span>
+                    <%= button_tag type: "button", id: "recommend-btn", class: "co-btn-secondary" do %>
+                      <span>Submit Recommendation</span>
+                    <% end %>
+                  </div>
                 <% else %>
-                  <span class="text-muted small fst-italic">Not provided</span>
+                  <div class="d-flex justify-content-end">
+                    <%= f.button class: "co-btn-primary" do %>
+                      <span>Submit Recommendation</span>
+                    <% end %>
+                  </div>
                 <% end %>
+              <% end %>
+            <% else %>
+              <div class="guest-signin-box text-center">
+                <p class="mb-0">
+                  Please <%= link_to "sign in to your account", new_user_session_path, class: "co-inline-link" %> to leave a recommendation.
+                </p>
               </div>
-            </li>
-
-            <!-- Email -->
-            <li class="d-flex align-items-start gap-3">
-              <div class="info-icon-wrapper">
-                <i class="fa-solid fa-envelope"></i>
-              </div>
-              <div class="min-w-0">
-                <small class="text-uppercase text-muted fw-bold d-block mb-1" style="font-size: 0.72rem; letter-spacing: 0.05em;">Email Address</small>
-                <% if @company.email_address.present? %>
-                  <a href="mailto:<%= @company.email_address %>" class="text-decoration-none fw-semibold text-primary text-break" style="font-size: 0.95rem;">
-                    <%= @company.email_address %>
-                  </a>
-                <% else %>
-                  <span class="text-muted small fst-italic">Not provided</span>
-                <% end %>
-              </div>
-            </li>
-
-            <!-- Physical Location Address -->
-            <li class="d-flex align-items-start gap-3">
-              <div class="info-icon-wrapper">
-                <i class="fa-solid fa-location-dot"></i>
-              </div>
-              <div class="min-w-0">
-                <small class="text-uppercase text-muted fw-bold d-block mb-1" style="font-size: 0.72rem; letter-spacing: 0.05em;">Location</small>
-                <span id="company_location_text" class="fw-semibold text-main d-block text-break" style="font-size: 0.92rem;">
-                  <%= [ @company.address, @company.country ].select(&:present?).join(", ").presence || "N/A" %>
-                </span>
-              </div>
-            </li>
-
-          </ul>
-        </div>
-      </div>
-
-      <!-- Interactive Map Card -->
-      <div class="company-card">
-        <div class="company-card-header">
-          <h2 class="card-title">
-            <i class="fa-solid fa-map-location-dot text-primary"></i>
-            Interactive Location Map
-          </h2>
-        </div>
-        <div class="company-card-body p-3">
-          <div class="company-map-container">
-            <iframe
-              id="map-frame"
-              title="Company Location Map"
-              width="100%"
-              height="220"
-              frameborder="0"
-              scrolling="no"
-              src=""
-              loading="lazy"
-              style="display: none;">
-            </iframe>
-
-            <div id="map-error" class="p-3 text-center text-muted small" style="display: none;">
-              <i class="fa-solid fa-map-pin text-secondary fs-3 mb-2 d-block opacity-50"></i>
-              <span>Address location map loading...</span>
-            </div>
+            <% end %>
           </div>
+        </div>
+      </div>
 
-          <div class="d-flex justify-content-between align-items-center mt-2 px-1">
-            <small class="text-muted" style="font-size: 11px;">
-              <i class="fa-solid fa-earth-americas me-1"></i> OpenStreetMap
-            </small>
-            <% if @company.address.present? || @company.country.present? %>
-              <% map_search_query = [ @company.address, @company.country ].select(&:present?).join(", ") %>
-              <a href="https://www.openstreetmap.org/search?query=<%= ERB::Util.url_encode(map_search_query) %>" target="_blank" rel="noopener noreferrer" class="text-decoration-none small text-primary fw-semibold" style="font-size: 11px;">
-                Open Full Map <i class="fa-solid fa-arrow-up-right-from-square ms-1"></i>
+      <!-- Right Sidebar Column (4 cols) -->
+      <div class="col-lg-4">
+        <!-- Contact Information Card -->
+        <div class="company-card mb-4">
+          <div class="company-card-header">
+            <h2 class="card-title">
+              <svg class="co-header-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect width="20" height="16" x="2" y="4" rx="2"/>
+                <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+              </svg>
+              <span>Contact Information</span>
+            </h2>
+          </div>
+          <div class="company-card-body">
+            <ul class="list-unstyled mb-0 d-flex flex-column gap-3">
+              <li class="co-contact-item">
+                <svg class="co-contact-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+                </svg>
+                <div class="min-w-0">
+                  <div class="co-contact-label">Phone Number</div>
+                  <% if @company.phone.present? %>
+                    <a href="tel:<%= @company.phone %>" class="co-contact-link tabular-nums"><%= @company.phone %></a>
+                  <% else %>
+                    <span class="co-contact-empty">Not provided</span>
+                  <% end %>
+                </div>
+              </li>
+
+              <li class="co-contact-item">
+                <svg class="co-contact-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="20" height="16" x="2" y="4" rx="2"/>
+                  <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+                </svg>
+                <div class="min-w-0">
+                  <div class="co-contact-label">Email Address</div>
+                  <% if @company.email_address.present? %>
+                    <a href="mailto:<%= @company.email_address %>" class="co-contact-link"><%= @company.email_address %></a>
+                  <% else %>
+                    <span class="co-contact-empty">Not provided</span>
+                  <% end %>
+                </div>
+              </li>
+
+              <li class="co-contact-item">
+                <svg class="co-contact-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+                  <circle cx="12" cy="10" r="3"/>
+                </svg>
+                <div class="min-w-0">
+                  <div class="co-contact-label">Location</div>
+                  <span id="company_location_text" class="co-contact-value">
+                    <%= location_summary.presence || "N/A" %>
+                  </span>
+                </div>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Location Map Card -->
+        <div class="company-card">
+          <div class="company-card-header">
+            <h2 class="card-title">
+              <svg class="co-header-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+                <circle cx="12" cy="10" r="3"/>
+              </svg>
+              <span>Location Map</span>
+            </h2>
+            <% if location_summary.present? %>
+              <a href="https://www.openstreetmap.org/search?query=<%= ERB::Util.url_encode(location_summary) %>"
+                 target="_blank"
+                 rel="noopener noreferrer"
+                 class="co-map-ext-link">
+                <span>Open Full Map</span>
+                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M15 3h6v6"/>
+                  <path d="M10 14 21 3"/>
+                  <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/>
+                </svg>
               </a>
             <% end %>
           </div>
+          <div class="company-card-body p-3">
+            <div class="company-map-container">
+              <iframe
+                id="map-frame"
+                title="Company Location Map"
+                width="100%"
+                height="220"
+                frameborder="0"
+                scrolling="no"
+                src=""
+                loading="lazy"
+                style="display: none;">
+              </iframe>
+
+              <div id="map-error" class="co-map-empty" style="display: none;">
+                Location map unavailable.
+              </div>
+            </div>
+
+            <p class="co-map-credit mb-0">OpenStreetMap contributors</p>
+          </div>
         </div>
       </div>
-
     </div>
-
-  </div>
   </div>
 </div>
 

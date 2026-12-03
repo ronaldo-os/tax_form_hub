@@ -1,4 +1,4 @@
-<% 
+<%
   add_breadcrumb "Home", root_path
   add_breadcrumb "User Profile"
 %>
@@ -10,257 +10,342 @@
   <meta name="turbo-cache-control" content="no-cache">
 <% end %>
 
-<div class="container py-4 py-md-3 profile-edit-container">
-  <div id="profile_skeleton">
-    <%= render "users/registrations/skeleton" %>
-  </div>
+<%
+  has_attached_image = resource.profile_image.attached? && resource.profile_image.attachment&.persisted?
+  email_prefix = resource.email.to_s.split("@").first
+  initials = email_prefix.present? ? email_prefix.strip[0..1].upcase : "US"
+  initial_email = (resource.email_in_database.presence || resource.email).to_s.strip
+  initial_currency = (resource.currency_in_database.presence || resource.currency.presence || "PHP")
+  has_server_errors = resource.errors.any?
+%>
 
-  <div id="profile_content" style="display: none;">
-  <div class="profile-edit-card">
-    
-    <!-- Minimalist Page Title Header -->
-    <div class="text-center mb-4">
-      <h3 class="fw-bold mb-1">Edit Profile</h3>
-      <p class="text-muted small mb-0">Manage your account credentials and security settings.</p>
+<div class="profile-edit-page">
+  <div class="profile-edit-container">
+    <div id="profile_skeleton">
+      <%= render "users/registrations/skeleton" %>
     </div>
 
-    <!-- Centered Avatar Section -->
-    <div class="text-center mb-4">
-      <div id="image-preview-wrapper" class="profile-avatar-wrapper" style="cursor: pointer;" title="Click photo to upload a new profile picture">
-        
-        <% has_attached_image = resource.profile_image.attached? && resource.profile_image.attachment&.persisted? %>
-        <% email_prefix = resource.email.to_s.split("@").first %>
-        <% initials = email_prefix.present? ? email_prefix.strip[0..1].upcase : "US" %>
-
-        <% if has_attached_image %>
-          <%= image_tag(
-            url_for(resource.profile_image),
-            id: "image-preview",
-            class: "profile-avatar-img",
-            alt: "Profile Avatar",
-            loading: "lazy"
-          ) %>
-          <div id="initials-preview" class="profile-avatar-initials d-flex align-items-center justify-content-center fw-bold text-white" style="display: none !important;">
-            <%= initials %>
-          </div>
-        <% else %>
-          <%= image_tag(
-            "",
-            id: "image-preview",
-            class: "profile-avatar-img",
-            alt: "Profile Avatar",
-            style: "display: none !important;",
-            loading: "lazy"
-          ) %>
-          <div id="initials-preview" class="profile-avatar-initials d-flex align-items-center justify-content-center fw-bold text-white">
-            <%= initials %>
-          </div>
-        <% end %>
-
-        <!-- Floating Camera Button -->
-        <label for="profile_image_input" class="profile-camera-btn" title="Upload new photo">
-          <i class="fa-solid fa-camera"></i>
-        </label>
-      </div>
-
-      <div class="fw-bold text-break text-main fs-6"><%= resource.email %></div>
-      <small class="text-muted d-block mt-1" style="font-size: 0.8rem;">
-        Click avatar to upload photo
-      </small>
-      <div id="avatar_error_msg" class="text-danger small mt-1" style="display: none;"></div>
-    </div>
-
-    <!-- Main Form -->
-    <%= form_for(resource,
-         as: resource_name,
-         url: profile_path,
-         html: { method: :put, multipart: true, id: "edit_profile_form", class: "profile-edit-form" }) do |f| %>
-
-      <%= f.file_field :profile_image,
-        accept: "image/*",
-        id: "profile_image_input",
-        style: "display: none;" %>
-
-      <!-- Section 1: Account & Preferences -->
-      <div class="mb-4">
-        <div class="form-section-label">Account & Preferences</div>
-        <div class="mb-3">
-          <%= f.label :email, "Email Address", class: "form-label" %>
-          <%= f.email_field :email,
-                autofocus: true,
-                autocomplete: "email",
-                required: true,
-                id: "user_email",
-                data: { initial_value: resource.email.to_s.strip },
-                class: "form-control #{'is-invalid' if resource.errors[:email].any?}" %>
-          <% if resource.errors[:email].any? %>
-            <div class="text-danger small mt-1">
-              <%= resource.errors[:email].first.capitalize %>
-            </div>
-          <% end %>
-        </div>
-
-        <div class="mb-3">
-          <%= f.label :currency, "Preferred Dashboard Currency", class: "form-label" %>
-          <%= f.select :currency,
-                User::SUPPORTED_CURRENCIES.map { |code, name|
-                  symbol = User::CURRENCY_SYMBOLS[code] || code
-                  clean_name = name.sub(/\s*\([^)]*\)\s*$/, "")
-                  ["#{symbol} — #{clean_name} (#{code})", code]
-                },
-                { selected: resource.currency.presence || "PHP" },
-                data: { initial_value: resource.currency.presence || "PHP" },
-                class: "form-select #{'is-invalid' if resource.errors[:currency].any?}",
-                id: "user_currency_select" %>
-          <small class="text-muted d-block mt-1" style="font-size: 0.8rem;">
-            Default currency used across your dashboard analytics, revenue charts, and KPI widgets.
-          </small>
-          <% if resource.errors[:currency].any? %>
-            <div class="text-danger small mt-1">
-              <%= resource.errors[:currency].first.capitalize %>
-            </div>
-          <% end %>
-        </div>
-      </div>
-
-      <hr class="my-4 opacity-25">
-
-      <!-- Section 2: Password & Security -->
-      <div class="mb-4">
-        <div class="form-section-label">Password Settings</div>
-        
-        <!-- New Password -->
-        <div class="mb-3">
-          <div class="d-flex justify-content-between align-items-center mb-1">
-            <%= f.label :password, "New Password", class: "form-label mb-0" %>
-            <% if @minimum_password_length %>
-              <span class="text-muted" style="font-size: 0.78rem;">(<%= @minimum_password_length %> chars min)</span>
+    <div id="profile_content" style="display: none;">
+      <div class="profile-edit-sheet">
+        <!-- Page Header -->
+        <header class="pe-page-header">
+          <div class="pe-page-header-top">
+            <%= link_to session[:profile_back_url] || root_path,
+                        class: "pe-back-link",
+                        data: { behavior: "back-button" } do %>
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M19 12H5"/>
+                <path d="m12 19-7-7 7-7"/>
+              </svg>
+              <span>Back</span>
             <% end %>
           </div>
-          <div class="input-group flex-nowrap <%= 'has-validation' if resource.errors[:password].any? %>">
-            <%= f.password_field :password,
-                  autocomplete: "new-password",
-                  class: "form-control toggle-password-input #{'is-invalid' if resource.errors[:password].any?}",
-                  id: "password",
-                  placeholder: "Leave blank to keep current" %>
-            <span class="input-group-text" style="cursor: pointer;" title="Toggle Password Visibility">
-              <i class="fa-solid fa-eye toggle-password-icon"></i>
+          <h1 class="pe-page-title">Edit profile</h1>
+          <p class="pe-page-subtitle">Update your photo, account details, preferences, and password.</p>
+        </header>
+
+        <%= form_for(resource,
+             as: resource_name,
+             url: profile_path,
+             html: {
+               method: :put,
+               multipart: true,
+               novalidate: true,
+               id: "edit_profile_form",
+               class: "profile-edit-form",
+               data: { has_server_errors: has_server_errors.to_s }
+             }) do |f| %>
+
+          <%= f.file_field :profile_image,
+                accept: "image/jpeg,image/png,image/gif,image/webp",
+                id: "profile_image_input",
+                class: "visually-hidden" %>
+          <%= hidden_field_tag "user[remove_profile_image]", "0", id: "remove_profile_image_input" %>
+
+          <!-- Section 1: Profile Photo -->
+          <section class="pe-section pe-section--first" aria-labelledby="profile_photo_heading">
+            <div class="pe-section-header">
+              <h2 class="pe-section-title" id="profile_photo_heading">Profile photo</h2>
+              <p class="pe-section-description">Shown in your account menu and activity timeline.</p>
+            </div>
+
+            <div class="pe-avatar-row">
+              <div id="image-preview-wrapper"
+                   class="profile-avatar-wrapper"
+                   role="button"
+                   tabindex="0"
+                   aria-label="Change profile photo">
+                <% if has_attached_image %>
+                  <%= image_tag(
+                    url_for(resource.profile_image),
+                    id: "image-preview",
+                    class: "profile-avatar-img",
+                    alt: "Profile photo",
+                    loading: "lazy"
+                  ) %>
+                  <div id="initials-preview"
+                       class="profile-avatar-initials"
+                       style="display: none !important;"
+                       aria-hidden="true">
+                    <%= initials %>
+                  </div>
+                <% else %>
+                  <%= image_tag(
+                    "",
+                    id: "image-preview",
+                    class: "profile-avatar-img",
+                    alt: "Profile photo",
+                    style: "display: none !important;",
+                    loading: "lazy"
+                  ) %>
+                  <div id="initials-preview"
+                       class="profile-avatar-initials"
+                       aria-hidden="true">
+                    <%= initials %>
+                  </div>
+                <% end %>
+              </div>
+
+              <div class="pe-avatar-controls">
+                <div class="pe-avatar-actions">
+                  <label for="profile_image_input" class="pe-btn-secondary" id="change_photo_btn">
+                    Change photo
+                  </label>
+                  <button type="button"
+                          id="remove_profile_image_btn"
+                          class="pe-link-remove <%= 'd-none' unless has_attached_image %>">
+                    Remove
+                  </button>
+                </div>
+                <p class="pe-field-help mb-0">JPG, PNG, GIF, or WebP up to 5 MB.</p>
+              </div>
+            </div>
+
+            <% avatar_error = resource.errors[:profile_image].first %>
+            <div id="avatar_error_msg"
+                 class="pe-field-error"
+                 role="alert"
+                 aria-live="polite"
+                 style="<%= avatar_error.present? ? '' : 'display: none;' %>"><%= avatar_error&.capitalize %></div>
+          </section>
+
+          <hr class="pe-divider">
+
+          <!-- Section 2: Account Details -->
+          <section class="pe-section" aria-labelledby="account_details_heading">
+            <div class="pe-section-header">
+              <h2 class="pe-section-title" id="account_details_heading">Account details</h2>
+              <p class="pe-section-description">Used to sign in and receive account notifications.</p>
+            </div>
+
+            <div class="pe-field-group">
+              <%= f.label :email, "Email Address", class: "form-label pe-label", for: "user_email" %>
+              <%= f.email_field :email,
+                    autocomplete: "email",
+                    required: true,
+                    id: "user_email",
+                    aria: {
+                      describedby: "user_email_error",
+                      invalid: resource.errors[:email].any? ? "true" : "false"
+                    },
+                    data: { initial_value: initial_email },
+                    class: "form-control pe-input #{'is-invalid' if resource.errors[:email].any?}" %>
+              <div id="user_email_error"
+                   class="pe-field-error"
+                   role="alert"
+                   aria-live="polite"
+                   style="<%= resource.errors[:email].any? ? '' : 'display: none;' %>"><%= resource.errors[:email].first&.capitalize %></div>
+            </div>
+          </section>
+
+          <hr class="pe-divider">
+
+          <!-- Section 3: Preferences -->
+          <section class="pe-section" aria-labelledby="preferences_heading">
+            <div class="pe-section-header">
+              <h2 class="pe-section-title" id="preferences_heading">Preferences</h2>
+              <p class="pe-section-description">Control how financial figures appear across your workspace.</p>
+            </div>
+
+            <div class="pe-field-group">
+              <%= f.label :currency, "Preferred Dashboard Currency", class: "form-label pe-label", for: "user_currency_select" %>
+              <%= f.select :currency,
+                    User::SUPPORTED_CURRENCIES.map { |code, name|
+                      symbol = User::CURRENCY_SYMBOLS[code] || code
+                      clean_name = name.sub(/\s*\([^)]*\)\s*$/, "")
+                      ["#{symbol} — #{clean_name} (#{code})", code]
+                    },
+                    { selected: resource.currency.presence || "PHP" },
+                    data: { initial_value: initial_currency },
+                    aria: {
+                      describedby: "user_currency_help user_currency_error",
+                      invalid: resource.errors[:currency].any? ? "true" : "false"
+                    },
+                    class: "form-select pe-input #{'is-invalid' if resource.errors[:currency].any?}",
+                    id: "user_currency_select" %>
+              <p id="user_currency_help" class="pe-field-help">
+                Default currency for dashboard analytics, revenue charts, and KPI totals.
+              </p>
+              <div id="user_currency_error"
+                   class="pe-field-error"
+                   role="alert"
+                   aria-live="polite"
+                   style="<%= resource.errors[:currency].any? ? '' : 'display: none;' %>"><%= resource.errors[:currency].first&.capitalize %></div>
+            </div>
+          </section>
+
+          <hr class="pe-divider">
+
+          <!-- Section 4: Password & Security -->
+          <section class="pe-section" aria-labelledby="password_security_heading">
+            <div class="pe-section-header">
+              <h2 class="pe-section-title" id="password_security_heading">Password</h2>
+              <p class="pe-section-description">Leave these fields blank if you don’t want to change your password.</p>
+            </div>
+
+            <div class="pe-field-stack">
+              <!-- New Password -->
+              <div class="pe-field-group">
+                <%= f.label :password, "New Password", class: "form-label pe-label", for: "password" %>
+                <div class="input-group pe-password-group <%= 'is-invalid' if resource.errors[:password].any? %>">
+                  <%= f.password_field :password,
+                        autocomplete: "new-password",
+                        id: "password",
+                        aria: {
+                          describedby: "password_help password_error",
+                          invalid: resource.errors[:password].any? ? "true" : "false"
+                        },
+                        class: "form-control pe-input toggle-password-input #{'is-invalid' if resource.errors[:password].any?}" %>
+                  <span class="input-group-text pe-password-toggle" role="button" tabindex="0" aria-label="Toggle password visibility" title="Show or hide password">
+                    <i class="fa-solid fa-eye toggle-password-icon" aria-hidden="true"></i>
+                  </span>
+                </div>
+                <p id="password_help" class="pe-field-help">
+                  Use at least <%= @minimum_password_length || 12 %> characters with uppercase, lowercase, a number, and a symbol.
+                </p>
+                <div id="password_error"
+                     class="pe-field-error"
+                     role="alert"
+                     aria-live="polite"
+                     style="<%= resource.errors[:password].any? ? '' : 'display: none;' %>"><%= resource.errors[:password].first&.capitalize %></div>
+              </div>
+
+              <!-- Confirm New Password -->
+              <div class="pe-field-group">
+                <%= f.label :password_confirmation, "Confirm New Password", class: "form-label pe-label", for: "password_confirmation" %>
+                <div class="input-group pe-password-group <%= 'is-invalid' if resource.errors[:password_confirmation].any? %>">
+                  <%= f.password_field :password_confirmation,
+                        autocomplete: "new-password",
+                        id: "password_confirmation",
+                        aria: {
+                          describedby: "password_confirmation_error",
+                          invalid: resource.errors[:password_confirmation].any? ? "true" : "false"
+                        },
+                        class: "form-control pe-input toggle-password-input #{'is-invalid' if resource.errors[:password_confirmation].any?}" %>
+                  <span class="input-group-text pe-password-toggle" role="button" tabindex="0" aria-label="Toggle password confirmation visibility" title="Show or hide password">
+                    <i class="fa-solid fa-eye toggle-password-icon" aria-hidden="true"></i>
+                  </span>
+                </div>
+                <div id="password_confirmation_error"
+                     class="pe-field-error"
+                     role="alert"
+                     aria-live="polite"
+                     style="<%= resource.errors[:password_confirmation].any? ? '' : 'display: none;' %>"><%= resource.errors[:password_confirmation].first&.capitalize %></div>
+              </div>
+
+              <!-- Current Password -->
+              <div class="pe-field-group">
+                <%= f.label :current_password, "Current Password", class: "form-label pe-label", for: "current_password" %>
+                <div class="input-group pe-password-group <%= 'is-invalid' if resource.errors[:current_password].any? %>">
+                  <%= f.password_field :current_password,
+                        autocomplete: "new-password",
+                        id: "current_password",
+                        aria: {
+                          describedby: "current_password_help current_password_error",
+                          invalid: resource.errors[:current_password].any? ? "true" : "false"
+                        },
+                        class: "form-control pe-input toggle-password-input #{'is-invalid' if resource.errors[:current_password].any?}" %>
+                  <span class="input-group-text pe-password-toggle" role="button" tabindex="0" aria-label="Toggle current password visibility" title="Show or hide password">
+                    <i class="fa-solid fa-eye toggle-password-icon" aria-hidden="true"></i>
+                  </span>
+                </div>
+                <p id="current_password_help" class="pe-field-help">
+                  Required only when setting a new password.
+                </p>
+                <div id="current_password_error"
+                     class="pe-field-error"
+                     role="alert"
+                     aria-live="polite"
+                     style="<%= resource.errors[:current_password].any? ? '' : 'display: none;' %>"><%= resource.errors[:current_password].first&.capitalize %></div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Smart Save Bar (Disabled by default; elevates into sticky bar on changes) -->
+          <div id="profile_save_bar"
+               class="pe-save-bar <%= 'is-dirty' if has_server_errors %>"
+               aria-live="polite">
+            <span id="profile_save_status" class="pe-save-status">
+              <%= has_server_errors ? "Review highlighted fields" : "All changes saved" %>
             </span>
+            <div class="pe-save-actions">
+              <button type="button"
+                      id="discard-profile-btn"
+                      class="pe-btn-ghost <%= 'd-none' unless has_server_errors %>">
+                Discard
+              </button>
+              <%= f.button type: "submit",
+                           class: "pe-btn-primary",
+                           id: "update-profile-btn",
+                           disabled: !has_server_errors do %>
+                Save changes
+              <% end %>
+            </div>
           </div>
-          <% if resource.errors[:password].any? %>
-            <div class="text-danger small mt-1">
-              <%= resource.errors[:password].first.capitalize %>
+        <% end %>
+
+        <hr class="pe-divider">
+
+        <!-- Section 5: Danger Zone -->
+        <section class="pe-section pe-section--danger" id="account_deletion_section" aria-labelledby="delete_account_heading">
+          <div class="pe-danger-row">
+            <div class="min-w-0">
+              <h2 class="pe-section-title pe-section-title--danger" id="delete_account_heading">Delete account</h2>
+              <p class="pe-section-description mb-0">
+                Permanently remove your account and data. We’ll email a 30-minute confirmation link to <strong><%= resource.email %></strong>.
+              </p>
+            </div>
+
+            <button type="button"
+                    id="open_delete_account_modal_btn"
+                    class="pe-btn-danger flex-shrink-0"
+                    data-bs-toggle="modal"
+                    data-bs-target="#deleteAccountModal">
+              Delete account
+            </button>
+          </div>
+
+          <% if resource.account_deletion_pending? %>
+            <% pending_expires_at = resource.account_deletion_expires_at %>
+            <div class="profile-danger-pending-banner d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-2 mt-3" id="account_deletion_pending_banner">
+              <div class="min-w-0">
+                <div class="fw-semibold profile-danger-pending-title">Deletion pending verification</div>
+                <div class="profile-danger-pending-meta tabular-nums">
+                  Expires in <%= distance_of_time_in_words(Time.current, pending_expires_at) %> (<%= pending_expires_at.in_time_zone.strftime("%b %d, %Y at %I:%M %p %Z") %>).
+                </div>
+              </div>
+              <%= button_to profile_deletion_path,
+                            method: :delete,
+                            id: "cancel_account_deletion_btn",
+                            class: "btn btn-sm profile-danger-cancel-btn flex-shrink-0 text-nowrap",
+                            form: { class: "m-0" } do %>
+                Cancel
+              <% end %>
             </div>
           <% end %>
-        </div>
-
-        <!-- Confirm Password -->
-        <div class="mb-3">
-          <%= f.label :password_confirmation, "Confirm New Password", class: "form-label" %>
-          <div class="input-group flex-nowrap <%= 'has-validation' if resource.errors[:password_confirmation].any? %>">
-            <%= f.password_field :password_confirmation,
-                  autocomplete: "new-password",
-                  class: "form-control toggle-password-input #{'is-invalid' if resource.errors[:password_confirmation].any?}",
-                  id: "password_confirmation",
-                  placeholder: "Confirm new password" %>
-            <span class="input-group-text" style="cursor: pointer;" title="Toggle Password Visibility">
-              <i class="fa-solid fa-eye toggle-password-icon"></i>
-            </span>
-          </div>
-          <% if resource.errors[:password_confirmation].any? %>
-            <div class="text-danger small mt-1">
-              <%= resource.errors[:password_confirmation].first.capitalize %>
-            </div>
-          <% end %>
-        </div>
+        </section>
       </div>
-
-      <!-- Section 3: Current Password (Required only if changing password) -->
-      <div class="security-note-box mb-4">
-        <div class="mb-2">
-          <%= f.label :current_password, "Current Password", class: "form-label fw-bold mb-1 text-main" %>
-          <small class="text-muted d-block mb-2" style="font-size: 0.8rem;">
-            Only required if you are setting a new password above.
-          </small>
-        </div>
-        <div class="input-group flex-nowrap <%= 'has-validation' if resource.errors[:current_password].any? %>">
-          <%= f.password_field :current_password,
-                autocomplete: "new-password",
-                class: "form-control toggle-password-input #{'is-invalid' if resource.errors[:current_password].any?}",
-                id: "current_password",
-                placeholder: "Enter current password (if changing password)" %>
-          <span class="input-group-text" style="cursor: pointer;" title="Toggle Password Visibility">
-            <i class="fa-solid fa-eye toggle-password-icon"></i>
-          </span>
-        </div>
-        <% if resource.errors[:current_password].any? %>
-          <div class="text-danger small mt-2">
-            <%= resource.errors[:current_password].first.capitalize %>
-          </div>
-        <% end %>
-      </div>
-
-      <!-- Action Buttons -->
-      <div class="d-flex justify-content-between align-items-center gap-3 mt-4 pt-1">
-        <%= link_to session[:profile_back_url] || root_path, class: "btn btn-back rounded-pill px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2", data: { behavior: "back-button" } do %>
-          <i class="fa-solid fa-arrow-left me-1.5"></i>
-          <span>Back</span>
-        <% end %>
-        
-        <%= f.button type: "submit", class: "btn btn-primary rounded-pill px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2 shadow-sm", id: "update-profile-btn" do %>
-          <i class="fa-solid fa-check me-1.5"></i>
-          <span>Save Changes</span>
-        <% end %>
-      </div>
-
-    <% end %>
-
-  </div>
-
-  <!-- Danger Zone: Permanent Account Deletion with Email Verification -->
-  <section class="profile-danger-card mt-4" id="account_deletion_section" aria-labelledby="delete_account_heading">
-    <div class="d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-3">
-      <div class="min-w-0">
-        <div class="profile-danger-label mb-1">Danger Zone</div>
-        <h4 class="profile-danger-title mb-1" id="delete_account_heading">Delete account</h4>
-        <p class="profile-danger-subtitle mb-0">
-          Permanently delete your account and all data. We’ll email a 30-minute verification link to <strong><%= resource.email %></strong>.
-        </p>
-      </div>
-
-      <button type="button"
-              id="open_delete_account_modal_btn"
-              class="btn btn-sm profile-danger-btn flex-shrink-0 text-nowrap"
-              data-bs-toggle="modal"
-              data-bs-target="#deleteAccountModal">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-          <path d="M3 6h18"/>
-          <path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/>
-          <path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/>
-        </svg>
-        <span>Delete account</span>
-      </button>
     </div>
-
-    <% if resource.account_deletion_pending? %>
-      <% pending_expires_at = resource.account_deletion_expires_at %>
-      <div class="profile-danger-pending-banner d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-2 mt-3" id="account_deletion_pending_banner">
-        <div class="min-w-0">
-          <div class="fw-semibold profile-danger-pending-title">Deletion pending verification</div>
-          <div class="profile-danger-pending-meta tabular-nums">
-            Link expires in <%= distance_of_time_in_words(Time.current, pending_expires_at) %> (<%= pending_expires_at.in_time_zone.strftime("%b %d, %Y at %I:%M %p %Z") %>).
-          </div>
-        </div>
-        <%= button_to profile_deletion_path,
-                      method: :delete,
-                      id: "cancel_account_deletion_btn",
-                      class: "btn btn-sm profile-danger-cancel-btn flex-shrink-0 text-nowrap",
-                      form: { class: "m-0" } do %>
-          Cancel
-        <% end %>
-      </div>
-    <% end %>
-  </section>
   </div>
 </div>
 
@@ -288,13 +373,13 @@
             <%= label_tag :delete_account_current_password, "Current password", class: "form-label profile-delete-field-label" %>
             <%= password_field_tag :current_password, nil,
                   id: "delete_account_current_password",
-                  class: "form-control",
+                  class: "form-control pe-input",
                   placeholder: "Enter current password",
                   autocomplete: "current-password",
                   required: true %>
-            <div class="form-text">
+            <p class="pe-field-help">
               Nothing is deleted until you confirm via email.
-            </div>
+            </p>
           </div>
 
           <div class="d-flex justify-content-end gap-2">

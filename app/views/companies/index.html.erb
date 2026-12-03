@@ -6,60 +6,102 @@
   <meta name="turbo-cache-control" content="no-cache">
 <% end %>
 
-<div class="companies-page container py-2 py-md-4">
+<%
+  has_attached_image = @company.profile_image.attached? && @company.profile_image.attachment&.persisted?
+  company_image_url = has_attached_image ? url_for(@company.profile_image) : ""
+  initials = @company.name.present? ? @company.name.strip[0..1].upcase : "CO"
+  industry_label = Company::INDUSTRIES.find { |label, value, _| value == @company.industry }&.first.presence || "N/A"
+  size_label = Company::SIZES.find { |label, value, _| value == @company.size }&.first.presence || "N/A"
+  ownership_label = Company::OWNERSHIPS.find { |label, value, _| value == @company.ownership }&.first.presence || "N/A"
+  location_summary = [@company.address, @company.country].select(&:present?).join(", ").presence || "N/A"
+  full_website_url = if @company.website.present?
+                       @company.website =~ /\Ahttps?:\/\//i ? @company.website : "https://#{@company.website}"
+                     end
+%>
+
+<div class="companies-page container-fluid px-3 px-md-4 py-4">
   <div id="companies_skeleton">
     <%= render "companies/skeleton" %>
   </div>
 
   <div id="companies_content" style="display: none;">
-  <%= form_with(model: @company, local: true, html: { multipart: true, id: "company-form", autocomplete: "off", data: { turbo: false } }) do |f| %>            
-    <!-- Top Action Header Bar -->
-    <div class="companies-header-bar d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-      <div>
-        <%= link_to session[:company_back_url] || root_path, class: "btn btn-back rounded-pill px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2", data: { behavior: "back-button" } do %>
-          <i class="fa-solid fa-arrow-left"></i>
-          <span>Back</span>
-        <% end %>
+    <%= form_with(
+          model: @company,
+          local: true,
+          html: {
+            multipart: true,
+            novalidate: true,
+            id: "company-form",
+            autocomplete: "off",
+            data: { turbo: false }
+          }
+        ) do |f| %>
+
+      <%= hidden_field_tag "company[remove_profile_image]", "0", id: "remove_company_image_input" %>
+
+      <!-- Top Action Header Bar (Preserved Structure, Flat Restrained Surface) -->
+      <div class="companies-header-bar d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
+        <div class="d-flex align-items-center gap-2">
+          <%= link_to session[:company_back_url] || root_path,
+                      class: "btn btn-back co-btn-ghost d-inline-flex align-items-center gap-2",
+                      data: { behavior: "back-button" } do %>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M19 12H5"/>
+              <path d="m12 19-7-7 7-7"/>
+            </svg>
+            <span>Back</span>
+          <% end %>
+        </div>
+
+        <div class="d-flex align-items-center gap-2 flex-wrap">
+          <%= link_to company_path(@company), class: "btn btn-outline-primary co-btn-secondary d-inline-flex align-items-center gap-2" do %>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/>
+              <circle cx="12" cy="12" r="3"/>
+            </svg>
+            <span>View As Visitor</span>
+          <% end %>
+
+          <%= f.button type: "submit",
+                       form: "company-form",
+                       class: "btn btn-primary co-btn-primary d-inline-flex align-items-center gap-2 update-company-btn",
+                       id: "update-company-btn-top" do %>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M20 6 9 17l-5-5"/>
+            </svg>
+            <span>Save Changes</span>
+          <% end %>
+        </div>
       </div>
 
-      <div class="d-flex align-items-center gap-2 flex-wrap">
-        <%= link_to company_path(@company), class: "btn btn-outline-primary rounded-pill px-3.5 py-2 d-inline-flex align-items-center gap-2 fw-semibold" do %>
-          <i class="fa-solid fa-eye me-1.5"></i>
-          <span>View As Visitor</span>
-        <% end %>
-
-        <%= f.button type: "submit", form: "company-form", class: "btn btn-primary rounded-pill px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2 shadow-sm update-company-btn", id: "update-company-btn-top" do %>
-          <i class="fa-solid fa-check"></i>
-          <span>Save Changes</span>
-        <% end %>
-      </div>
-    </div>
-
-    <div class="row g-4">
-      <div class="col-lg-4 col-xl-3">
-        <div class="card shadow-sm rounded-4 border-0 mb-4 mob-mb-4">
-          <div class="card-body p-4">
-              <!-- Profile Image -->
-              <div class="mb-4 text-center">
-                <div id="image-preview-wrapper" 
-                    class="position-relative d-inline-block"
-                    style="cursor: pointer;"
-                    title="Click avatar to upload photo">
-
-                  <% has_attached_image = @company.profile_image.attached? && @company.profile_image.attachment&.persisted? %>
-                  <% company_image_url = has_attached_image ? url_for(@company.profile_image) : "" %>
-                  <% initials = @company.name.present? ? @company.name.strip[0..1].upcase : "CO" %>
+      <!-- Preserved 2-Column Layout: Left Preview Sidebar (3-4 cols) + Right Form Cards (8-9 cols) -->
+      <div class="row g-4">
+        <!-- Left Sidebar Column: Profile Summary & Map -->
+        <div class="col-lg-4 col-xl-3">
+          <div class="card co-card mb-4">
+            <div class="card-body p-4">
+              <!-- Company Logo / Avatar -->
+              <div class="mb-3 text-center">
+                <div id="image-preview-wrapper"
+                     class="position-relative d-inline-block co-avatar-edit-wrap"
+                     role="button"
+                     tabindex="0"
+                     title="Click to upload company logo"
+                     aria-label="Upload company logo">
 
                   <% if has_attached_image %>
                     <%= image_tag(
                       company_image_url,
                       id: "image-preview",
                       data: { default_src: company_image_url },
-                      class: "rounded-circle shadow-sm profile-preview",
-                      style: "width: 140px; height: 140px; object-fit: cover;",
+                      class: "rounded-circle profile-preview",
+                      alt: @company.name.presence || "Company logo",
                       loading: "lazy"
                     ) %>
-                    <div id="initials-preview" class="company-sidebar-avatar-initials d-flex align-items-center justify-content-center text-white" style="display: none !important;">
+                    <div id="initials-preview"
+                         class="company-sidebar-avatar-initials d-flex align-items-center justify-content-center"
+                         style="display: none !important;"
+                         aria-hidden="true">
                       <%= initials %>
                     </div>
                   <% else %>
@@ -67,240 +109,297 @@
                       "",
                       id: "image-preview",
                       data: { default_src: "" },
-                      class: "rounded-circle shadow-sm profile-preview",
-                      style: "width: 140px; height: 140px; object-fit: cover; display: none !important;",
+                      class: "rounded-circle profile-preview",
+                      alt: @company.name.presence || "Company logo",
+                      style: "display: none !important;",
                       loading: "lazy"
                     ) %>
-                    <div id="initials-preview" class="company-sidebar-avatar-initials d-flex align-items-center justify-content-center text-white">
+                    <div id="initials-preview"
+                         class="company-sidebar-avatar-initials d-flex align-items-center justify-content-center"
+                         aria-hidden="true">
                       <%= initials %>
                     </div>
                   <% end %>
 
-                  <!-- Floating Camera Button -->
-                  <label for="profile_image_input" class="profile-camera-btn" title="Upload new photo">
-                    <i class="fa-solid fa-camera"></i>
+                  <label for="profile_image_input" class="profile-camera-btn" title="Change photo">
+                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                      <circle cx="12" cy="13" r="3"/>
+                    </svg>
                   </label>
 
                   <%= f.file_field :profile_image,
-                    accept: "image/*",
-                    id: "profile_image_input",
-                    style: "display: none;" %>
+                        accept: "image/jpeg,image/png,image/gif,image/webp",
+                        id: "profile_image_input",
+                        class: "visually-hidden" %>
                 </div>
 
-                <div class="mt-3">
-                  <small class="text-muted small">
-                    <%= (@company.profile_image.attached? && @company.profile_image.attachment&.persisted?) ? "Click photo to upload a new one" : "Click avatar to upload image" %>
-                  </small>
+                <div class="mt-2 d-flex align-items-center justify-content-center gap-2 flex-wrap">
+                  <label for="profile_image_input" class="co-inline-action-link mb-0">
+                    Change photo
+                  </label>
+                  <button type="button"
+                          id="remove_company_image_btn"
+                          class="co-inline-remove-link <%= 'd-none' unless has_attached_image %>">
+                    Remove
+                  </button>
                 </div>
 
-                <% if @company.errors[:profile_image].any? %>
-                  <div class="text-danger small mt-1">
-                    <%= @company.errors[:profile_image].first %>
-                  </div>
-                <% end %>
+                <% logo_error = @company.errors[:profile_image].first %>
+                <div id="avatar_error_msg"
+                     class="co-field-error text-center mt-1"
+                     role="alert"
+                     aria-live="polite"
+                     style="<%= logo_error.present? ? '' : 'display: none;' %>"><%= logo_error&.capitalize %></div>
               </div>
 
               <!-- Company Name + Website -->
-              <h5 class="fw-bold text-center mb-1">
+              <h2 class="co-sidebar-title text-center mb-1">
                 <%= @company.name.presence || "No Company Name" %>
-              </h5>
+              </h2>
 
-              <% if @company.website.present? %>
-                <% full_url = @company.website =~ /\Ahttp(s)?:\/\// ? @company.website : "https://#{@company.website}" %>
-                <p class="text-center mb-4 small">
-                  <a href="<%= full_url %>" target="_blank" rel="noopener noreferrer" class="text-decoration-none text-primary fw-semibold">
+              <% if full_website_url.present? %>
+                <p class="text-center mb-0 co-sidebar-website">
+                  <a href="<%= full_website_url %>" target="_blank" rel="noopener noreferrer" class="co-link-subtle">
                     <%= @company.website %>
                   </a>
                 </p>
               <% else %>
-                <p class="text-center mb-4 text-muted small">No Website</p>
+                <p class="text-center mb-0 co-sidebar-empty">No website added</p>
               <% end %>
 
-              <hr class="my-4 opacity-25">
+              <hr class="co-divider my-4">
 
-              <!-- About Section -->
+              <!-- About Summary -->
               <div class="mb-4">
-                <small class="text-uppercase text-muted fw-bold fs-7 tracking-wider">About</small>
-                <ul class="list-unstyled mt-3 mb-0">
-                  <li class="d-flex align-items-center mb-3">
-                    <i class="fa-solid fa-laptop text-primary icon-fixed"></i>
-                    <span id="company_industry_text" class="small fw-medium">
-                      <%= Company::INDUSTRIES.find { |label, value, _| value == @company.industry }&.first.presence || "N/A" %>
-                    </span>
+                <div class="co-meta-heading mb-3">About</div>
+                <ul class="list-unstyled mb-0 co-meta-list">
+                  <li class="co-meta-row">
+                    <svg class="co-meta-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect width="16" height="20" x="4" y="2" rx="2" ry="2"/>
+                      <path d="M9 22v-4h6v4"/>
+                      <path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/>
+                      <path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/>
+                      <path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>
+                    </svg>
+                    <span id="company_industry_text" class="co-meta-value"><%= industry_label %></span>
                   </li>
-                  <li class="d-flex align-items-center mb-3">
-                    <i class="fa-solid fa-users text-primary icon-fixed"></i>
-                    <span id="company_size_text" class="small fw-medium">
-                      <%= Company::SIZES.find { |label, value, _| value == @company.size }&.first.presence || "N/A" %>
-                    </span>
+                  <li class="co-meta-row">
+                    <svg class="co-meta-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                      <circle cx="9" cy="7" r="4"/>
+                      <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                    </svg>
+                    <span id="company_size_text" class="co-meta-value tabular-nums"><%= size_label %></span>
                   </li>
-                  <li class="d-flex align-items-center mb-3">
-                    <i class="fa-solid fa-briefcase text-primary icon-fixed"></i>
-                    <span id="company_ownership_text" class="small fw-medium">
-                      <%= Company::OWNERSHIPS.find { |label, value, _| value == @company.ownership }&.first.presence || "N/A" %>
-                    </span>
+                  <li class="co-meta-row">
+                    <svg class="co-meta-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect width="20" height="14" x="2" y="7" rx="2" ry="2"/>
+                      <path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/>
+                    </svg>
+                    <span id="company_ownership_text" class="co-meta-value"><%= ownership_label %></span>
                   </li>
-                  <li class="d-flex align-items-center">
-                    <i class="fa-solid fa-location-dot text-primary icon-fixed"></i>
-                    <span id="company_location_text" class="small fw-medium">
-                      <%= [ @company.address, @company.country ].select(&:present?).join(", ").presence || "N/A" %>
-                    </span>
+                  <li class="co-meta-row">
+                    <svg class="co-meta-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/>
+                      <circle cx="12" cy="10" r="3"/>
+                    </svg>
+                    <span id="company_location_text" class="co-meta-value"><%= location_summary %></span>
                   </li>
                 </ul>
               </div>
 
-              <hr class="my-4 opacity-25">
+              <hr class="co-divider my-4">
 
-              <!-- Contact Section -->
+              <!-- Contact Summary -->
               <div class="mb-4">
-                <small class="text-uppercase text-muted fw-bold fs-7 tracking-wider">Contact</small>
-                <ul class="list-unstyled mt-3 mb-0">
-                  <li class="d-flex align-items-center mb-3">
-                    <i class="fa-solid fa-phone text-primary icon-fixed"></i>
-                    <span id="company_phone_text" class="small fw-medium"><%= @company.phone.presence || "N/A" %></span>
+                <div class="co-meta-heading mb-3">Contact</div>
+                <ul class="list-unstyled mb-0 co-meta-list">
+                  <li class="co-meta-row">
+                    <svg class="co-meta-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72 12.84 12.84 0 0 0 .7 2.81 2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45 12.84 12.84 0 0 0 2.81.7A2 2 0 0 1 22 16.92z"/>
+                    </svg>
+                    <span id="company_phone_text" class="co-meta-value tabular-nums"><%= @company.phone.presence || "N/A" %></span>
                   </li>
-                  <li class="d-flex align-items-center">
-                    <i class="fa-solid fa-envelope text-primary icon-fixed"></i>
-                    <span id="company_email_text" class="small fw-medium text-break"><%= @company.email_address.presence || "N/A" %></span>
+                  <li class="co-meta-row">
+                    <svg class="co-meta-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect width="20" height="16" x="2" y="4" rx="2"/>
+                      <path d="m22 7-8.97 5.7a1.94 1.94 0 0 1-2.06 0L2 7"/>
+                    </svg>
+                    <span id="company_email_text" class="co-meta-value text-break"><%= @company.email_address.presence || "N/A" %></span>
                   </li>
                 </ul>
               </div>
 
-              <!-- Map -->
-              <div id="map-container" class="rounded-3 overflow-hidden mt-4">
-                <!-- Error message placeholder -->
-                <div id="map-error" class="text-danger fw-semibold mb-2" style="display: none; font-size: 12px;">
-                  <!-- error text will be injected here -->
-                </div>
-
-                <!-- Map iframe -->
+              <!-- Embedded Map Preview -->
+              <div id="map-container" class="co-sidebar-map mt-4">
+                <div id="map-error" class="co-map-empty" style="display: none;"></div>
                 <iframe
                   id="map-frame"
                   width="100%"
-                  height="150"
+                  height="156"
                   frameborder="0"
                   scrolling="no"
+                  title="Company location map"
                   src="">
                 </iframe>
-
-                <small class="text-muted d-block mt-2" style="font-size: 11px;">
-                  © OpenStreetMap contributors
-                </small>
+                <p class="co-map-credit mb-0">© OpenStreetMap contributors</p>
               </div>
+            </div>
           </div>
         </div>
-      </div>
 
-      <div class="col-lg-8 col-xl-9">
-        <div class="card shadow-sm rounded-4 border-0 mb-4">
-          <div class="card-body p-4">
-            <h5 class="fw-bold mb-4 text-primary d-flex align-items-center gap-2">
-              <i class="fa-solid fa-building"></i> Company Information
-            </h5>
-            <div class="row g-3 g-md-4">
-              <div class="col-md-6">
-                <div class="mb-3">
-                  <%= f.label :name, "Company Name", class: "form-label fw-semibold" %>
-                  <%= f.text_field :name, class: "form-control" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :website, "Website", class: "form-label fw-semibold" %>
-                  <%= f.text_field :website, class: "form-control" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :industry, "Industry", class: "form-label fw-semibold" %>
-                  <%= f.select :industry, Company::INDUSTRIES, {}, class: "form-select" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :ownership, "Company Ownership", class: "form-label fw-semibold" %>
-                  <%= f.select :ownership, Company::OWNERSHIPS, {}, class: "form-select" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :address, "Company Address", class: "form-label fw-semibold" %>
-                  <%= f.text_field :address, class: "form-control" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :country, "Country/Region", class: "form-label fw-semibold" %>
-                  <%= f.select :country, Company::COUNTRIES, { prompt: "Select Country" }, class: "form-select" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :phone, "Phone", class: "form-label fw-semibold" %>
-                  <%= f.text_field :phone, class: "form-control" %>
-                </div>
+        <!-- Right Main Column: Company Information + Company Identifiers Cards -->
+        <div class="col-lg-8 col-xl-9">
+          <!-- Card 1: Company Information -->
+          <div class="card co-card mb-4">
+            <div class="co-card-header">
+              <div class="d-flex align-items-center gap-2">
+                <svg class="co-header-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="16" height="20" x="4" y="2" rx="2" ry="2"/>
+                  <path d="M9 22v-4h6v4"/>
+                  <path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/>
+                  <path d="M12 10h.01"/><path d="M12 14h.01"/><path d="M16 10h.01"/>
+                  <path d="M16 14h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/>
+                </svg>
+                <h2 class="co-card-title mb-0">Company Information</h2>
               </div>
-
-              <div class="col-md-6">
-                <div class="mb-3">
-                  <%= f.label :description, "Company Description", class: "form-label fw-semibold" %>
-                  <%= f.text_area :description, class: "form-control company_description_textarea" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :size, "Company Size", class: "form-label fw-semibold" %>
-                  <%= f.select :size, Company::SIZES, {}, class: "form-select" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :share_capital, "Share Capital", class: "form-label fw-semibold" %>
-                  <div class="input-group input-group-md">
-                    <span class="input-group-text">PHP</span>
-                    <%= f.text_field :share_capital,
-                        class: "form-control border-left-0",
-                        placeholder: "Enter share capital",
-                        data: { behavior: "currency-format" } %>
+            </div>
+            <div class="card-body p-4">
+              <div class="row g-3 g-md-4">
+                <div class="col-md-6">
+                  <div class="mb-3">
+                    <%= f.label :name, "Company Name", class: "form-label co-label", for: "company_name" %>
+                    <%= f.text_field :name,
+                          id: "company_name",
+                          required: true,
+                          aria: { describedby: "company_name_error", invalid: @company.errors[:name].any? ? "true" : "false" },
+                          class: "form-control co-input #{'is-invalid' if @company.errors[:name].any?}" %>
+                    <div id="company_name_error" class="co-field-error" role="alert" aria-live="polite" style="<%= @company.errors[:name].any? ? '' : 'display: none;' %>"><%= @company.errors[:name].first&.capitalize %></div>
+                  </div>
+                  <div class="mb-3">
+                    <%= f.label :website, "Website", class: "form-label co-label", for: "company_website" %>
+                    <%= f.text_field :website,
+                          id: "company_website",
+                          placeholder: "https://example.com",
+                          aria: { describedby: "company_website_error", invalid: @company.errors[:website].any? ? "true" : "false" },
+                          class: "form-control co-input #{'is-invalid' if @company.errors[:website].any?}" %>
+                    <div id="company_website_error" class="co-field-error" role="alert" aria-live="polite" style="<%= @company.errors[:website].any? ? '' : 'display: none;' %>"><%= @company.errors[:website].first&.capitalize %></div>
+                  </div>
+                  <div class="mb-3">
+                    <%= f.label :industry, "Industry", class: "form-label co-label", for: "company_industry" %>
+                    <%= f.select :industry, Company::INDUSTRIES, {}, { id: "company_industry", class: "form-select co-input" } %>
+                  </div>
+                  <div class="mb-3">
+                    <%= f.label :ownership, "Company Ownership", class: "form-label co-label", for: "company_ownership" %>
+                    <%= f.select :ownership, Company::OWNERSHIPS, {}, { id: "company_ownership", class: "form-select co-input" } %>
+                  </div>
+                  <div class="mb-3">
+                    <%= f.label :address, "Company Address", class: "form-label co-label", for: "company_address" %>
+                    <%= f.text_field :address, id: "company_address", class: "form-control co-input" %>
+                  </div>
+                  <div class="mb-3">
+                    <%= f.label :country, "Country/Region", class: "form-label co-label", for: "company_country" %>
+                    <%= f.select :country, Company::COUNTRIES, { prompt: "Select Country" }, { id: "company_country", class: "form-select co-input" } %>
+                  </div>
+                  <div class="mb-0">
+                    <%= f.label :phone, "Phone", class: "form-label co-label", for: "company_phone" %>
+                    <%= f.text_field :phone, id: "company_phone", class: "form-control co-input tabular-nums" %>
                   </div>
                 </div>
-                <div class="mb-3">
-                  <%= f.label :registration_address, "Registration Address", class: "form-label fw-semibold" %>
-                  <%= f.text_field :registration_address, class: "form-control" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :email_address, "Company Email Address", class: "form-label fw-semibold" %>
-                  <%= f.text_field :email_address, class: "form-control" %>
+
+                <div class="col-md-6">
+                  <div class="mb-3">
+                    <%= f.label :description, "Company Description", class: "form-label co-label", for: "company_description" %>
+                    <%= f.text_area :description, id: "company_description", class: "form-control co-input company_description_textarea" %>
+                  </div>
+                  <div class="mb-3">
+                    <%= f.label :size, "Company Size", class: "form-label co-label", for: "company_size" %>
+                    <%= f.select :size, Company::SIZES, {}, { id: "company_size", class: "form-select co-input" } %>
+                  </div>
+                  <div class="mb-3">
+                    <%= f.label :share_capital, "Share Capital", class: "form-label co-label", for: "company_share_capital" %>
+                    <div class="input-group co-prefix-group">
+                      <span class="input-group-text co-input-prefix">PHP</span>
+                      <%= f.text_field :share_capital,
+                            id: "company_share_capital",
+                            class: "form-control co-input tabular-nums",
+                            placeholder: "Enter share capital",
+                            data: { behavior: "currency-format" } %>
+                    </div>
+                  </div>
+                  <div class="mb-3">
+                    <%= f.label :registration_address, "Registration Address", class: "form-label co-label", for: "company_registration_address" %>
+                    <%= f.text_field :registration_address, id: "company_registration_address", class: "form-control co-input" %>
+                  </div>
+                  <div class="mb-0">
+                    <%= f.label :email_address, "Company Email Address", class: "form-label co-label", for: "company_email_address" %>
+                    <%= f.text_field :email_address,
+                          id: "company_email_address",
+                          aria: { describedby: "company_email_address_error", invalid: @company.errors[:email_address].any? ? "true" : "false" },
+                          class: "form-control co-input #{'is-invalid' if @company.errors[:email_address].any?}" %>
+                    <div id="company_email_address_error" class="co-field-error" role="alert" aria-live="polite" style="<%= @company.errors[:email_address].any? ? '' : 'display: none;' %>"><%= @company.errors[:email_address].first&.capitalize %></div>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
-        </div>
 
-        <div class="card shadow-sm rounded-4 border-0 mb-4">
-          <div class="card-body p-4">
-            <h5 class="fw-bold mb-4 text-primary d-flex align-items-center gap-2">
-              <i class="fa-solid fa-id-card"></i> Company Identifiers
-            </h5>
-            <div class="row g-3 g-md-4">
-              <div class="col-md-6">
-                <div class="mb-3">
-                  <%= f.label :company_id_type, "Company ID Type", class: "form-label fw-semibold" %>
-                  <%= f.select :company_id_type, Company::ID_TYPES, { include_blank: "Select Company ID Type" }, class: "form-select", id: "company_id_type" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :tax_id_type, "Tax ID Type", class: "form-label fw-semibold" %>
-                  <%= f.select :tax_id_type, Company::TAX_ID_TYPES, { include_blank: "Select Tax ID Type" }, class: "form-select", id: "tax_id_type" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :gln, "GLN", class: "form-label fw-semibold" %>
-                  <%= f.text_field :gln, class: "form-control" %>
-                </div>
+          <!-- Card 2: Company Identifiers -->
+          <div class="card co-card mb-4">
+            <div class="co-card-header">
+              <div class="d-flex align-items-center gap-2">
+                <svg class="co-header-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect width="20" height="14" x="2" y="5" rx="2"/>
+                  <path d="M6 12h4"/>
+                  <path d="M14 10h4"/>
+                  <path d="M14 14h4"/>
+                </svg>
+                <h2 class="co-card-title mb-0">Company Identifiers</h2>
               </div>
-              <div class="col-md-6">
-                <div class="mb-3">
-                  <%= f.label :company_id_number, "Company ID Number", class: "form-label fw-semibold", id: "company_id_number_label" %>
-                  <%= f.text_field :company_id_number, class: "form-control" %>
+            </div>
+            <div class="card-body p-4">
+              <div class="row g-3 g-md-4">
+                <div class="col-md-6">
+                  <div class="mb-3">
+                    <%= f.label :company_id_type, "Company ID Type", class: "form-label co-label", for: "company_id_type" %>
+                    <%= f.select :company_id_type, Company::ID_TYPES, { include_blank: "Select Company ID Type" }, class: "form-select co-input", id: "company_id_type" %>
+                  </div>
+                  <div class="mb-3">
+                    <%= f.label :tax_id_type, "Tax ID Type", class: "form-label co-label", for: "tax_id_type" %>
+                    <%= f.select :tax_id_type, Company::TAX_ID_TYPES, { include_blank: "Select Tax ID Type" }, class: "form-select co-input", id: "tax_id_type" %>
+                  </div>
+                  <div class="mb-0">
+                    <%= f.label :gln, "GLN", class: "form-label co-label", for: "company_gln" %>
+                    <%= f.text_field :gln,
+                          id: "company_gln",
+                          aria: { describedby: "company_gln_error" },
+                          class: "form-control co-input tabular-nums" %>
+                    <div id="company_gln_error" class="co-field-error" role="alert" aria-live="polite" style="display: none;"></div>
+                  </div>
                 </div>
-                <div class="mb-3">
-                  <%= f.label :tax_id_number, "Tax ID Number", class: "form-label fw-semibold", id: "tax_id_number_label" %>
-                  <%= f.text_field :tax_id_number, class: "form-control" %>
-                </div>
-                <div class="mb-3">
-                  <%= f.label :internal_identifier, "Internal Identifier", class: "form-label fw-semibold" %>
-                  <%= f.text_field :internal_identifier, class: "form-control" %>
+
+                <div class="col-md-6">
+                  <div class="mb-3">
+                    <%= f.label :company_id_number, "Company ID Number", class: "form-label co-label", id: "company_id_number_label", for: "company_company_id_number" %>
+                    <%= f.text_field :company_id_number, id: "company_company_id_number", class: "form-control co-input tabular-nums" %>
+                  </div>
+                  <div class="mb-3">
+                    <%= f.label :tax_id_number, "Tax ID Number", class: "form-label co-label", id: "tax_id_number_label", for: "company_tax_id_number" %>
+                    <%= f.text_field :tax_id_number, id: "company_tax_id_number", class: "form-control co-input tabular-nums" %>
+                  </div>
+                  <div class="mb-0">
+                    <%= f.label :internal_identifier, "Internal Identifier", class: "form-label co-label", for: "company_internal_identifier" %>
+                    <%= f.text_field :internal_identifier, id: "company_internal_identifier", class: "form-control co-input tabular-nums" %>
+                  </div>
                 </div>
               </div>
             </div>
           </div>
         </div>
       </div>
-    </div>
-  <% end %>
+    <% end %>
   </div>
 </div>
 

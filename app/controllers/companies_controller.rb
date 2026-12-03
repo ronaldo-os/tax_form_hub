@@ -66,7 +66,14 @@ class CompaniesController < ApplicationController
       return redirect_to (current_user.connected_companies.include?(@company) ? company_path(@company) : companies_path), alert: "Not authorized. Only the company owner can edit this profile."
     end
 
-    if @company.update(company_params)
+    permitted = company_params.dup
+    remove_photo = ActiveModel::Type::Boolean.new.cast(permitted.delete(:remove_profile_image))
+    uploading_new_photo = permitted[:profile_image].present?
+
+    if @company.update(permitted)
+      if remove_photo && !uploading_new_photo && @company.profile_image.attached?
+        @company.profile_image.purge
+      end
       redirect_to companies_path(id: @company.slug), notice: "Company profile updated.", status: :see_other
     else
       @companies = current_user.companies.with_attached_profile_image
@@ -111,7 +118,7 @@ class CompaniesController < ApplicationController
       :description, :size, :share_capital, :registration_address,
       :email_address, :company_id_type, :company_id_number,
       :tax_id_type, :tax_id_number, :internal_identifier, :gln,
-      :profile_image, :country
+      :profile_image, :remove_profile_image, :country
     )
   end
 end

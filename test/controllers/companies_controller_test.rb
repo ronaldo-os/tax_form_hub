@@ -156,6 +156,29 @@ class CompaniesControllerTest < ActionDispatch::IntegrationTest
     assert_equal "https://newwebsite.example.com", @owner_company.reload.website
   end
 
+  test "owner can remove company logo cleanly" do
+    @owner_company.profile_image.attach(
+      io: StringIO.new("\x89PNG\r\n\x1A\n\x00\x00\x00\rIHDR\x00\x00\x00\x01\x00\x00\x00\x01\x08\x06\x00\x00\x00\x1F\x15\xC4\x89\x00\x00\x00\nIDATx\x9Cc\x00\x01\x00\x00\x05\x00\x01\r\n-\xB4\x00\x00\x00\x00IEND\xAEB`\x82"),
+      filename: "logo.png",
+      content_type: "image/png"
+    )
+    assert @owner_company.profile_image.attached?
+
+    sign_in @owner
+    get companies_url
+    assert_response :success
+    assert_select "button#remove_company_image_btn:not(.d-none)", text: "Remove"
+
+    patch company_url(@owner_company), params: {
+      company: {
+        name: @owner_company.name,
+        remove_profile_image: "1"
+      }
+    }
+    assert_redirected_to companies_path(id: @owner_company.slug)
+    assert_not @owner_company.reload.profile_image.attached?
+  end
+
   test "non-owner cannot delete company" do
     sign_in @visitor
     assert_no_difference("Company.count") do

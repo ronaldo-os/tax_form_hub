@@ -65,12 +65,22 @@ class Users::RegistrationsController < Devise::RegistrationsController
     self.resource = resource_class.to_adapter.get!(send(:"current_#{resource_name}").to_key)
     prev_unconfirmed_email = resource.unconfirmed_email if resource.respond_to?(:unconfirmed_email)
 
-    resource_updated = update_resource(resource, account_update_params)
+    permitted_params = account_update_params.dup
+    remove_photo = ActiveModel::Type::Boolean.new.cast(permitted_params.delete(:remove_profile_image))
+    uploading_new_photo = permitted_params[:profile_image].present?
+
+    resource_updated = update_resource(resource, permitted_params)
     yield resource if block_given?
 
     if resource_updated
-      # Only show success message if some change was actually saved (attribute changes or a new profile image)
-      if resource.saved_changes.any? || (account_update_params[:profile_image].present?)
+      photo_removed = false
+      if remove_photo && !uploading_new_photo && resource.profile_image.attached?
+        resource.profile_image.purge
+        photo_removed = true
+      end
+
+      # Only show success message if some change was actually saved
+      if resource.saved_changes.any? || uploading_new_photo || photo_removed
         set_flash_message_for_update(resource, prev_unconfirmed_email)
       else
         flash[:notice] = "No changes were made."
@@ -79,7 +89,6 @@ class Users::RegistrationsController < Devise::RegistrationsController
       bypass_sign_in resource, scope: resource_name if sign_in_after_change_password?
       respond_with resource, location: after_update_path_for(resource)
     else
-      flash.now[:alert] = resource.errors.full_messages.join("\n")
       clean_up_passwords resource
       set_minimum_password_length
       render :edit, status: :unprocessable_entity
@@ -116,7 +125,7 @@ class Users::RegistrationsController < Devise::RegistrationsController
 
   def configure_account_update_params
     devise_parameter_sanitizer.permit(:account_update, keys: [
-      :email, :profile_image, :password,
+      :email, :profile_image, :remove_profile_image, :password,
       :password_confirmation, :current_password, :company_name, :currency
     ])
   end
