@@ -52,7 +52,8 @@
 
   <div id="live_notification_toasts" class="toast-container position-fixed top-0 end-0 p-3" style="z-index: 1090;"></div>
 
-  <% unless devise_controller? && !(controller_name == "registrations" && (action_name == "edit" || action_name == "update")) %>
+  <% standalone_page = (devise_controller? && !(controller_name == "registrations" && (action_name == "edit" || action_name == "update"))) || (controller_name == "account_deletions" && !user_signed_in?) %>
+  <% unless standalone_page %>
     <div class="app-menu-toggle" id="desktop_menu_toggle">
       <i class="fa-solid fa-chevron-right"></i>
     </div>
@@ -272,7 +273,7 @@
   <% end %>
 
 
-  <% if devise_controller? && !(controller_name == "registrations" && (action_name == "edit" || action_name == "update")) %>
+  <% if standalone_page %>
     <%= yield %>
   <% end %>
 

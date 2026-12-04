@@ -5,28 +5,77 @@
 <% content_for :email_title, "Verify Account Deletion" %>
 <% content_for :email_category, "Account Security" %>
 <% content_for :email_accent, "danger" %>
-<% content_for :email_preheader, "Confirm account deletion within #{valid_for}." %>
-<% content_for :email_footer_note, "Expires in #{valid_for} (#{expires_at_label}). Didn’t request this? Ignore this email or cancel in Profile Settings." %>
+<% content_for :email_preheader, "Permanent action: confirm deletion of #{@user.email} within #{valid_for}." %>
+<% content_for :email_footer_note, "This link expires in #{valid_for} (#{expires_at_label}). If you did not request this, ignore this email and secure your password." %>
 
-<%= render "shared/mailer/header",
-      title: "Verify account deletion",
-      subtitle: "You have #{valid_for} to confirm permanent deletion of your Tax Form Hub account.",
-      status_label: "Verification Required",
-      status_tone: :danger %>
+<!-- Minimalist High-Alert Header -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:24px;">
+  <tr>
+    <td style="padding-bottom:10px;font-size:11px;font-weight:700;letter-spacing:0.08em;text-transform:uppercase;color:#dc2626;line-height:1.4;">
+      PERMANENT ACTION &nbsp;&middot;&nbsp; EXPIRES IN <%= valid_for.upcase %>
+    </td>
+  </tr>
+  <tr>
+    <td>
+      <h1 style="margin:0;font-size:22px;font-weight:700;line-height:1.3;letter-spacing:-0.015em;color:#0f172a;">
+        Confirm permanent account deletion
+      </h1>
+    </td>
+  </tr>
+  <tr>
+    <td style="padding-top:10px;font-size:14px;line-height:22px;color:#334155;">
+      You requested to permanently delete your Tax Form Hub account. Once confirmed, your account, companies, invoices, tax submissions, and network records are erased and <strong style="color:#991b1b;">cannot be recovered</strong>.
+    </td>
+  </tr>
+</table>
 
-<%= render "shared/mailer/details_table", rows: [
-      { label: "Account Email", value: @user.email, emphasize: true },
-      { label: "Link Valid For", value: valid_for, emphasize: true },
-      { label: "Expires At", value: expires_at_label }
-    ] %>
+<!-- Minimalist Crimson-Bordered Summary Strip -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:28px;background-color:#fef2f2;border:1px solid #fecaca;border-left:4px solid #dc2626;border-radius:6px;border-collapse:separate;">
+  <tr>
+    <td style="padding:14px 18px;">
+      <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
+        <tr>
+          <td style="padding:4px 0;font-size:12px;color:#7f1d1d;font-weight:500;width:120px;">Account</td>
+          <td style="padding:4px 0;font-size:13px;color:#0f172a;font-weight:700;text-align:right;word-break:break-word;"><%= @user.email %></td>
+        </tr>
+        <tr>
+          <td style="padding:4px 0;font-size:12px;color:#7f1d1d;font-weight:500;border-top:1px solid #fee2e2;">Link Valid For</td>
+          <td style="padding:4px 0;font-size:13px;color:#b91c1c;font-weight:700;text-align:right;border-top:1px solid #fee2e2;"><%= valid_for %></td>
+        </tr>
+        <tr>
+          <td style="padding:4px 0;font-size:12px;color:#7f1d1d;font-weight:500;border-top:1px solid #fee2e2;">Expires At</td>
+          <td style="padding:4px 0;font-size:12px;color:#475569;font-weight:500;text-align:right;border-top:1px solid #fee2e2;"><%= expires_at_label %></td>
+        </tr>
+      </table>
+    </td>
+  </tr>
+</table>
 
-<%= render "shared/mailer/callout",
-      title: "Permanent Action",
-      body: "Confirming permanently deletes your account and all data. If you didn’t request this, ignore this email and change your password.",
-      tone: :danger %>
+<!-- Primary Destructive CTA -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-bottom:24px;">
+  <tr>
+    <td align="left">
+      <a href="<%= @confirmation_url %>"
+         target="_blank"
+         rel="noopener noreferrer"
+         style="display:inline-block;background-color:#dc2626;color:#ffffff;text-decoration:none;padding:12px 24px;border-radius:6px;font-size:14px;font-weight:600;line-height:20px;letter-spacing:0.01em;">
+        Confirm Account Deletion
+      </a>
+    </td>
+  </tr>
+  <tr>
+    <td style="padding-top:14px;font-size:12px;line-height:18px;color:#64748b;">
+      Button not working? Copy and paste this link into your browser:<br>
+      <a href="<%= @confirmation_url %>" style="color:#b91c1c;text-decoration:underline;word-break:break-all;"><%= @confirmation_url %></a>
+    </td>
+  </tr>
+</table>
 
-<%= render "shared/mailer/button",
-      label: "Confirm Account Deletion",
-      url: @confirmation_url,
-      tone: :danger,
-      show_fallback_url: true %>
+<!-- Quiet Security Notice -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #e2e8f0;">
+  <tr>
+    <td style="padding-top:16px;font-size:12px;line-height:19px;color:#475569;">
+      <strong style="color:#0f172a;">Didn’t request this?</strong> Do not click the link above. Nothing will be deleted unless you confirm — we recommend changing your password immediately or canceling the request in Profile Settings.
+    </td>
+  </tr>
+</table>

@@ -218,18 +218,25 @@ class UniformEmailsTest < ActionMailer::TestCase
   end
 
   test "AccountMailer deletion verification and completion emails share uniform design and show 30-minute expiry" do
-    verify_mail = AccountMailer.deletion_verification(@recipient, "verify-delete-token-xyz")
+    custom_url = "http://172.22.1.154:9007/profile/deletion/confirm?token=verify-delete-token-xyz"
+    verify_mail = AccountMailer.deletion_verification(@recipient, "verify-delete-token-xyz", confirmation_url: custom_url)
     assert_uniform_email_design(
       verify_mail,
       expected_category: "Account Security",
       expected_text: "Confirm Account Deletion",
       expected_plain_text: "verify account deletion"
     )
+    assert_includes verify_mail.html_part.decoded, "PERMANENT ACTION"
     assert_includes verify_mail.html_part.decoded, "30 minutes"
     assert_includes verify_mail.html_part.decoded, "Expires At"
-    assert_includes verify_mail.html_part.decoded, "verify-delete-token-xyz"
+    assert_includes verify_mail.html_part.decoded, custom_url
     assert_includes verify_mail.text_part.decoded, "Link Valid For: 30 minutes"
-    assert_includes verify_mail.text_part.decoded, "verify-delete-token-xyz"
+    assert_includes verify_mail.text_part.decoded, custom_url
+
+    # Rejects unsafe non-http(s) confirmation_url values cleanly
+    unsafe_mail = AccountMailer.deletion_verification(@recipient, "safe-fallback-token", confirmation_url: "javascript:alert(1)")
+    refute_includes unsafe_mail.html_part.decoded, "javascript:alert"
+    assert_includes unsafe_mail.html_part.decoded, "safe-fallback-token"
 
     deleted_mail = AccountMailer.account_deleted(email: @recipient.email, display_name: @recipient.display_name)
     assert_uniform_email_design(

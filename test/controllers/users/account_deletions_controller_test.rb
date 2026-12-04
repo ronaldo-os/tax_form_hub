@@ -78,6 +78,32 @@ class Users::AccountDeletionsControllerTest < ActionDispatch::IntegrationTest
     assert_not @user.account_deletion_pending?
   end
 
+  test "verification email uses the actual request host and port so Gmail link loads confirmation page" do
+    sign_in @user
+    ActionMailer::Base.deliveries.clear
+
+    perform_enqueued_jobs do
+      post "http://172.22.1.154:9007#{profile_deletion_path}", params: { current_password: @password }
+    end
+
+    assert_redirected_to "http://172.22.1.154:9007#{edit_profile_path}"
+    sent_mail = ActionMailer::Base.deliveries.last
+    assert_not_nil sent_mail
+    html = sent_mail.html_part.decoded
+    text = sent_mail.text_part.decoded
+
+    assert_match %r{http://172\.22\.1\.154:9007/profile/deletion/confirm\?token=[^"&<\s]+}, html
+    assert_match %r{http://172\.22\.1\.154:9007/profile/deletion/confirm\?token=\S+}, text
+    refute_includes html, "http://localhost:9007"
+
+    # Extract exact URL from email and verify clicking it opens the confirmation page
+    extracted_url = html[%r{http://172\.22\.1\.154:9007/profile/deletion/confirm\?token=[^"&<\s]+}]
+    assert extracted_url.present?
+    get extracted_url
+    assert_response :success
+    assert_select "form#confirm_account_deletion_form"
+  end
+
   test "direct Devise DELETE /users cannot bypass email verification" do
     sign_in @user
 
@@ -92,11 +118,12 @@ class Users::AccountDeletionsControllerTest < ActionDispatch::IntegrationTest
   test "GET confirm page validates token without deleting and works both signed in and signed out" do
     raw_token = @user.generate_account_deletion_token!
 
-    # Signed out (e.g., opened email on another device)
+    # Signed out (e.g., opened email on another device) renders clean standalone page without logged-in sidebar
     assert_no_difference("User.count") do
       get confirm_profile_deletion_path(token: raw_token)
     end
     assert_response :success
+    assert_select ".app-sidebar", count: 0
     assert_select "form#confirm_account_deletion_form"
     assert_select "input#confirmation_text[required]"
     assert_includes response.body, @user.email

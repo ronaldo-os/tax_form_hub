@@ -34,13 +34,15 @@ class Users::AccountDeletionsController < ApplicationController
     raw_token = current_user.generate_account_deletion_token!
     expires_at = current_user.account_deletion_expires_at
     valid_for_label = view_context.email_duration_label(User::ACCOUNT_DELETION_TOKEN_TTL)
+    confirmation_url = confirm_profile_deletion_url(token: raw_token)
 
     begin
       AccountMailer.deletion_verification(
         current_user,
         raw_token,
         expires_in: User::ACCOUNT_DELETION_TOKEN_TTL,
-        expires_at: expires_at
+        expires_at: expires_at,
+        confirmation_url: confirmation_url
       ).deliver_later
 
       Rails.cache.write(cooldown_key, true, expires_in: REQUEST_COOLDOWN)
@@ -133,7 +135,7 @@ class Users::AccountDeletionsController < ApplicationController
                   notice: "Account permanently deleted."
     rescue StandardError => e
       Rails.logger.error "[Users::AccountDeletionsController#destroy] Failed to delete user #{@target_user.id}: #{e.class} - #{e.message}"
-      redirect_to edit_profile_path,
+      redirect_to fallback_redirect_path,
                   status: :see_other,
                   alert: "Could not delete account. Please try again."
     end
