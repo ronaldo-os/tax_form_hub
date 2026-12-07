@@ -4,10 +4,13 @@ class Company < ApplicationRecord
   has_many :recommendations, dependent: :destroy
   has_many :networks, dependent: :destroy
   has_many :units, dependent: :destroy
-  has_many :recipient_invoices, class_name: "Invoice", foreign_key: :recipient_company_id, dependent: :destroy
-  has_many :sale_from_invoices, class_name: "Invoice", foreign_key: :sale_from_id, dependent: :destroy
+  has_many :recipient_invoices, class_name: "Invoice", foreign_key: :recipient_company_id, dependent: :restrict_with_error
+  has_many :sale_from_invoices, class_name: "Invoice", foreign_key: :sale_from_id, dependent: :restrict_with_error
   belongs_to :user, optional: true
   has_many :activities, dependent: :nullify
+
+  scope :active, -> { where(anonymized: false, deleted_at: nil) }
+  scope :tombstoned, -> { where(anonymized: true) }
 
   INDUSTRIES = [
     [ "Select Industry", "", { disabled: true, selected: true } ],
@@ -170,5 +173,53 @@ class Company < ApplicationRecord
 
   def to_param
     slug
+  end
+
+  def tombstoned?
+    anonymized? || deleted_at.present?
+  end
+
+  def tombstone_label
+    "Deleted Company (ID ##{id})"
+  end
+
+  # Anonymizes all PII/company profile data in place while keeping the primary key
+  # intact so historical counterparty invoices, subscriptions, and tax submissions remain valid.
+  def tombstone_and_anonymize!
+    ActiveRecord::Base.transaction do
+      profile_image.purge if profile_image.attached?
+
+      User.where(company_id: id).update_all(company_id: nil)
+      Network.where(company_id: id).delete_all
+      Recommendation.where(company_id: id).delete_all
+      TaxRate.where(company_id: id).delete_all
+      Unit.where(company_id: id).delete_all
+
+      update_columns(
+        user_id: nil,
+        anonymized: true,
+        deleted_at: Time.current,
+        name: tombstone_label,
+        slug: "deleted-company-#{id}-#{SecureRandom.hex(4)}",
+        website: nil,
+        industry: nil,
+        ownership: nil,
+        address: nil,
+        phone: nil,
+        description: nil,
+        size: nil,
+        share_capital: nil,
+        registration_address: nil,
+        email_address: nil,
+        company_id_type: nil,
+        tax_id_type: nil,
+        gln: nil,
+        company_id_number: nil,
+        tax_id_number: nil,
+        internal_identifier: nil,
+        country: nil,
+        updated_at: Time.current
+      )
+    end
   end
 end

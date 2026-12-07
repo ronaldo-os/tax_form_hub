@@ -233,10 +233,38 @@ class UniformEmailsTest < ActionMailer::TestCase
     assert_includes verify_mail.text_part.decoded, "Link Valid For: 30 minutes"
     assert_includes verify_mail.text_part.decoded, custom_url
 
-    # Rejects unsafe non-http(s) confirmation_url values cleanly
-    unsafe_mail = AccountMailer.deletion_verification(@recipient, "safe-fallback-token", confirmation_url: "javascript:alert(1)")
-    refute_includes unsafe_mail.html_part.decoded, "javascript:alert"
-    assert_includes unsafe_mail.html_part.decoded, "safe-fallback-token"
+    # Rejects unsafe non-http(s), untrusted host, and userinfo-spoofed confirmation_url values cleanly
+    [
+      "javascript:alert(1)",
+      "https://evil-phisher.attacker.test/profile/deletion/confirm?token=spoofed",
+      "https://www.example.com@evil-phisher.attacker.test/profile/deletion/confirm?token=spoofed"
+    ].each do |malicious_url|
+      unsafe_mail = AccountMailer.deletion_verification(@recipient, "safe-fallback-token", confirmation_url: malicious_url)
+      html = unsafe_mail.html_part.decoded
+      refute_includes html, "javascript:alert"
+      refute_includes html, "evil-phisher.attacker.test"
+      assert_includes html, "http://www.example.com/profile/deletion/confirm?token=safe-fallback-token"
+    end
+
+    # Rejects untrusted url_options host cleanly
+    spoofed_opts_mail = AccountMailer.deletion_verification(
+      @recipient,
+      "safe-opts-token",
+      url_options: { protocol: "https", host: "evil-phisher.attacker.test" }
+    )
+    refute_includes spoofed_opts_mail.html_part.decoded, "evil-phisher.attacker.test"
+    assert_includes spoofed_opts_mail.html_part.decoded, "http://www.example.com/profile/deletion/confirm?token=safe-opts-token"
+
+    # NetworkInvitationMailer also rejects spoofed signup_url host
+    poisoned_invite = NetworkInvitationMailer.invite_company(
+      inviter: @sender,
+      company_name: "Partner Corp",
+      recipient_email: "partner@example.com",
+      invite_token: "invite-tok-1",
+      signup_url: "https://evil-phisher.attacker.test/users/sign_up?invite_token=invite-tok-1"
+    )
+    refute_includes poisoned_invite.html_part.decoded, "evil-phisher.attacker.test"
+    assert_includes poisoned_invite.html_part.decoded, "http://www.example.com/users/sign_up?invite_token=invite-tok-1"
 
     deleted_mail = AccountMailer.account_deleted(email: @recipient.email, display_name: @recipient.display_name)
     assert_uniform_email_design(

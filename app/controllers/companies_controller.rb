@@ -34,6 +34,11 @@ class CompaniesController < ApplicationController
   end
 
   def show
+    if @company.tombstoned?
+      redirect_to networks_path, alert: "This company account has been deleted."
+      return
+    end
+
     @recommendations = @company.recommendations.includes(:user).order(created_at: :desc)
   end
 
@@ -91,8 +96,13 @@ class CompaniesController < ApplicationController
       return redirect_to companies_path, alert: "Not authorized. Only the company owner can delete this company."
     end
 
-    @company.destroy
-    redirect_to companies_path, notice: "Company deleted successfully.", status: :see_other
+    if @company.destroy
+      redirect_to companies_path, notice: "Company deleted successfully.", status: :see_other
+    else
+      redirect_to companies_path,
+                  alert: "Cannot delete this company because it is linked to existing invoices or financial records.",
+                  status: :see_other
+    end
   end
 
   private

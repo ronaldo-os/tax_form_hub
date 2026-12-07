@@ -34,7 +34,7 @@
     
     <!-- Parties & Details Header Grid -->
     <div class="row g-4 mb-4 pb-4 border-bottom pdf-no-break">
-      <% sender = invoice.sale_from || invoice.user.company %>
+      <% sender = invoice.sale_from || invoice.user&.company %>
       <% recipient = invoice.recipient_company %>
 
       <!-- TO / Recipient -->

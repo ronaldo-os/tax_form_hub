@@ -1,5 +1,5 @@
 class Invoice < ApplicationRecord
-  belongs_to :user
+  belongs_to :user, optional: true
   belongs_to :recipient_company, class_name: "Company", optional: true
   belongs_to :sale_from, class_name: "Company", optional: true
   belongs_to :original_invoice, class_name: "Invoice", foreign_key: :credit_note_original_invoice_id, optional: true
@@ -32,6 +32,7 @@ class Invoice < ApplicationRecord
   after_initialize :set_default_currency, if: :new_record?
   before_validation :normalize_subscription_end_dates
 
+  validates :user, presence: true, on: :create
   validates :currency, inclusion: { in: User::SUPPORTED_CURRENCIES.keys }, allow_blank: true
 
   validate :attachments_type_allowed
@@ -206,6 +207,7 @@ class Invoice < ApplicationRecord
     return false unless subscription_contract?
     return false if archived?
     return false if subscription_cancelled?
+    return false if user_id.nil? || recipient_company&.tombstoned? || sale_from&.tombstoned?
 
     total_expected = calculate_total_expected_child_invoices
     if total_expected && total_expected > 0
@@ -973,7 +975,7 @@ class Invoice < ApplicationRecord
   # Validate that invoice numbers are unique per user
   # Prevents duplicate invoice numbers within same user's invoices
   def invoice_number_unique_per_user
-    return if invoice_number.blank?
+    return if invoice_number.blank? || user_id.nil?
     
     existing = Invoice.where(user_id: user_id, invoice_number: invoice_number)
     existing = existing.where.not(id: id) if persisted?

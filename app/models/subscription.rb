@@ -71,6 +71,7 @@ class Subscription < ApplicationRecord
   # Check if subscription is currently active
   def active_on?(date = Date.current)
     return false unless active?
+    return false if recipient_company&.tombstoned? || sale_from_company&.tombstoned?
     return false if start_date > date
     return false if end_date.present? && end_date <= date
     

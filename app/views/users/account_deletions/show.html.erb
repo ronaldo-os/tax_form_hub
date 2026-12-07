@@ -5,13 +5,25 @@
 <% content_for :head do %>
   <meta name="turbo-cache-control" content="no-cache">
 <% end %>
+<%
+  obligations = @obligations || @target_user.account_deletion_obligations
+  obligation_routes = {
+    subscriptions: subscriptions_path,
+    invoices: invoices_path,
+    tax_submissions: tax_submissions_home_path
+  }
+%>
 
 <div class="account-deletion-confirm-page">
   <div class="account-deletion-confirm-card">
     <div class="account-deletion-eyebrow">Permanent Action</div>
     <h1 class="account-deletion-title">Confirm permanent account deletion</h1>
     <p class="account-deletion-subtitle">
-      Type <strong>DELETE</strong> below to permanently erase this account and all associated data.
+      <% if obligations.blocking? %>
+        This account cannot be deleted until active financial and tax obligations are resolved.
+      <% else %>
+        Type <strong>DELETE</strong> below to permanently close this account and erase your personal data.
+      <% end %>
     </p>
 
     <div class="account-deletion-summary mb-4">
@@ -26,7 +38,7 @@
         </strong>
       </div>
       <div class="account-deletion-summary-row">
-        <span class="text-muted">Data to delete</span>
+        <span class="text-muted">Account data</span>
         <span class="tabular-nums">
           <%= pluralize(@companies_count, "company") %>,
           <%= pluralize(@invoices_count, "invoice") %>,
@@ -35,32 +47,81 @@
       </div>
     </div>
 
-    <div class="profile-delete-warning-box mb-4">
-      <strong>This cannot be undone.</strong> All companies, invoices, tax submissions, networks, and notifications will be permanently removed.
-    </div>
-
-    <%= form_with url: confirm_profile_deletion_path, method: :delete, local: true, id: "confirm_account_deletion_form", data: { turbo: false } do %>
-      <%= hidden_field_tag :token, @token %>
-
-      <div class="mb-4">
-        <%= label_tag :confirmation_text, "Type DELETE to confirm", class: "form-label profile-delete-field-label" %>
-        <%= text_field_tag :confirmation_text, nil,
-              id: "confirmation_text",
-              class: "form-control",
-              placeholder: "DELETE",
-              autocomplete: "off",
-              required: true %>
+    <% if obligations.blocking? %>
+      <div class="account-deletion-blocker mb-4" id="account_deletion_confirm_blocker" role="alert">
+        <div class="account-deletion-blocker-title">Active obligations must be resolved first</div>
+        <p class="account-deletion-blocker-subtitle">
+          Settle, cancel, or archive these items before finalizing account deletion:
+        </p>
+        <ul class="account-deletion-blocker-list">
+          <% obligations.blocking_items.each do |item| %>
+            <li class="account-deletion-blocker-item">
+              <div class="min-w-0">
+                <div class="account-deletion-blocker-item-title">
+                  <span class="tabular-nums"><%= item.count %></span>
+                  <%= item.label %>
+                </div>
+                <div class="account-deletion-blocker-item-desc"><%= item.description %></div>
+              </div>
+              <% if user_signed_in? && (route = obligation_routes[item.route_key]).present? %>
+                <%= link_to item.action_label, route, class: "account-deletion-blocker-link flex-shrink-0" %>
+              <% end %>
+            </li>
+          <% end %>
+        </ul>
       </div>
 
-      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <div class="d-flex justify-content-between align-items-center gap-2">
         <%= link_to(user_signed_in? ? edit_profile_path : new_user_session_path, class: "btn btn-sm profile-delete-cancel-btn px-3") do %>
-          Cancel
+          <%= user_signed_in? ? "Back to profile settings" : "Sign in to resolve" %>
         <% end %>
-
-        <button type="submit" class="btn btn-sm profile-delete-submit-btn px-3" id="confirm_permanent_delete_btn">
-          Permanently delete account
-        </button>
       </div>
+    <% else %>
+      <% if obligations.shared_records_present? %>
+        <div class="account-deletion-shared-notice mb-4" id="account_deletion_shared_notice">
+          <div class="account-deletion-shared-title">Shared counterparty records will be preserved &amp; anonymized</div>
+          <p class="account-deletion-shared-desc mb-0">
+            To protect trading partners' accounting and statutory tax ledgers,
+            <span class="tabular-nums">
+              <%= [
+                (pluralize(obligations.counterparty_invoices_count, "shared invoice") if obligations.counterparty_invoices_count.positive?),
+                (pluralize(obligations.counterparty_payments_count, "payment record") if obligations.counterparty_payments_count.positive?),
+                (pluralize(obligations.counterparty_subscriptions_count, "historical subscription") if obligations.counterparty_subscriptions_count.positive?),
+                (pluralize(obligations.counterparty_tax_submissions_count, "tax submission") if obligations.counterparty_tax_submissions_count.positive?)
+              ].compact.to_sentence %>
+            </span>
+            will remain intact with your company reference anonymized as a deleted company.
+          </p>
+        </div>
+      <% end %>
+
+      <div class="profile-delete-warning-box mb-4">
+        <strong>This cannot be undone.</strong> Your account, login credentials, personal profile, networks, locations, and unreferenced drafts/invoices will be permanently removed.
+      </div>
+
+      <%= form_with url: confirm_profile_deletion_path, method: :delete, local: true, id: "confirm_account_deletion_form", data: { turbo: false } do %>
+        <%= hidden_field_tag :token, @token %>
+
+        <div class="mb-4">
+          <%= label_tag :confirmation_text, "Type DELETE to confirm", class: "form-label profile-delete-field-label" %>
+          <%= text_field_tag :confirmation_text, nil,
+                id: "confirmation_text",
+                class: "form-control",
+                placeholder: "DELETE",
+                autocomplete: "off",
+                required: true %>
+        </div>
+
+        <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+          <%= link_to(user_signed_in? ? edit_profile_path : new_user_session_path, class: "btn btn-sm profile-delete-cancel-btn px-3") do %>
+            Cancel
+          <% end %>
+
+          <button type="submit" class="btn btn-sm profile-delete-submit-btn px-3" id="confirm_permanent_delete_btn">
+            Permanently delete account
+          </button>
+        </div>
+      <% end %>
     <% end %>
   </div>
 </div>

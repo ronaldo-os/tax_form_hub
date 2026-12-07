@@ -10,7 +10,8 @@ class NetworkInvitationMailer < ApplicationMailer
     @recipient_email = recipient_email
     @invite_token = invite_token
     @personal_message = message.presence
-    @signup_url = signup_url.presence || new_user_registration_url(invite_token: @invite_token)
+    @signup_url = Security::TrustedUrlOptions.sanitize_url(signup_url) ||
+                  new_user_registration_url(invite_token: @invite_token, **Security::TrustedUrlOptions.canonical_options)
     @expires_in = expires_in.presence || INVITE_TOKEN_TTL
     @expires_at = expires_at.presence || (@expires_in.respond_to?(:from_now) ? @expires_in.from_now : Time.current + @expires_in.to_i)
 

@@ -143,105 +143,16 @@ class User < ApplicationRecord
     account_deletion_period_valid?
   end
 
-  # Permanently removes the user account and all owned records in strict FK order.
+  # Summarizes blocking active obligations and non-blocking counterparty records
+  # that will be preserved & anonymized during account deletion.
+  def account_deletion_obligations
+    Users::AccountDeletionService.new(self).obligations
+  end
+
+  # Permanently removes the user account and private data while tombstoning/anonymizing
+  # counterparty references so shared financial and tax records are never wiped.
   def permanently_delete_account!
-    ActiveRecord::Base.transaction do
-      # Invalidate all tokens before removal
-      update_columns(
-        company_id: nil,
-        account_deletion_token_digest: nil,
-        account_deletion_sent_at: nil,
-        reset_password_token: nil,
-        reset_password_sent_at: nil,
-        remember_created_at: nil
-      )
-
-      owned_company_ids = Company.where(user_id: id).pluck(:id)
-      affected_invoice_ids = Invoice.where(user_id: id).pluck(:id)
-      if owned_company_ids.any?
-        affected_invoice_ids |= Invoice.where(recipient_company_id: owned_company_ids).pluck(:id)
-        affected_invoice_ids |= Invoice.where(sale_from_id: owned_company_ids).pluck(:id)
-      end
-
-      # Remove rows in legacy credit_notes table using parameterized SQL
-      conn = ActiveRecord::Base.connection
-      if conn.table_exists?(:credit_notes)
-        conn.delete(
-          ActiveRecord::Base.sanitize_sql_array([
-            "DELETE FROM credit_notes WHERE user_id = ? OR created_by_user_id = ?",
-            id, id
-          ])
-        )
-        if affected_invoice_ids.any?
-          conn.delete(
-            ActiveRecord::Base.sanitize_sql_array([
-              "DELETE FROM credit_notes WHERE invoice_id IN (?)",
-              affected_invoice_ids
-            ])
-          )
-        end
-      end
-
-      # Clear cross-user notification actor references & own notifications
-      Notification.where(actor_id: id).update_all(actor_id: nil)
-      Notification.where(recipient_id: id).delete_all
-
-      # Clear activity references
-      Activity.where(user_id: id).update_all(user_id: nil)
-      Activity.where(company_id: owned_company_ids).update_all(company_id: nil) if owned_company_ids.any?
-      Activity.where(trackable_type: "Invoice", trackable_id: affected_invoice_ids).delete_all if affected_invoice_ids.any?
-
-      # Destroy tax submissions linked to owned companies or affected invoices (purges attachments)
-      tax_submission_ids = []
-      tax_submission_ids |= TaxSubmission.where(company_id: owned_company_ids).pluck(:id) if owned_company_ids.any?
-      tax_submission_ids |= TaxSubmission.where(invoice_id: affected_invoice_ids).pluck(:id) if affected_invoice_ids.any?
-      TaxSubmission.where(id: tax_submission_ids).find_each(&:destroy!) if tax_submission_ids.any?
-
-      # Clear payments before destroying invoices/user
-      Payment.where(user_id: id).delete_all
-      Payment.where(invoice_id: affected_invoice_ids).delete_all if affected_invoice_ids.any?
-
-      # Break self-referential & subscription FKs on invoices before destroying them
-      if affected_invoice_ids.any?
-        Invoice.where(credit_note_original_invoice_id: affected_invoice_ids).update_all(credit_note_original_invoice_id: nil)
-        Invoice.where(recurring_parent_invoice_id: affected_invoice_ids).update_all(recurring_parent_invoice_id: nil)
-        Invoice.where(id: affected_invoice_ids).update_all(
-          credit_note_original_invoice_id: nil,
-          recurring_parent_invoice_id: nil,
-          subscription_id: nil
-        )
-        Invoice.where(id: affected_invoice_ids).find_each(&:destroy!)
-      end
-
-      # Destroy subscriptions owned by user or tied to owned companies
-      subscription_ids = Subscription.where(user_id: id).pluck(:id)
-      if owned_company_ids.any?
-        subscription_ids |= Subscription.where(recipient_company_id: owned_company_ids).pluck(:id)
-        subscription_ids |= Subscription.where(sale_from_company_id: owned_company_ids).pluck(:id)
-      end
-      if subscription_ids.any?
-        Invoice.where(subscription_id: subscription_ids).update_all(subscription_id: nil)
-        Subscription.where(id: subscription_ids).delete_all
-      end
-
-      # Remove owned companies and company-scoped records
-      if owned_company_ids.any?
-        User.where(company_id: owned_company_ids).update_all(company_id: nil)
-        TaxRate.where(company_id: owned_company_ids).delete_all
-        Unit.where(company_id: owned_company_ids).delete_all
-        Network.where(company_id: owned_company_ids).delete_all
-        Recommendation.where(company_id: owned_company_ids).delete_all
-        Company.where(id: owned_company_ids).find_each(&:destroy!)
-      end
-
-      # Remove remaining user-owned records
-      Network.where(user_id: id).delete_all
-      Recommendation.where(user_id: id).delete_all
-      Location.where(user_id: id).find_each(&:destroy!)
-
-      profile_image.purge if profile_image.attached?
-      destroy!
-    end
+    Users::AccountDeletionService.new(self).delete!
   end
 
   private

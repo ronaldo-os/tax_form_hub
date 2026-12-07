@@ -9,7 +9,9 @@ class Payment < ApplicationRecord
   ].freeze
 
   belongs_to :invoice
-  belongs_to :user
+  belongs_to :user, optional: true
+
+  validates :user, presence: true, on: :create
 
   validates :payment_method, presence: true, inclusion: {
     in: PAYMENT_METHODS,

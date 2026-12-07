@@ -40,8 +40,10 @@ class Users::AccountDeletionsControllerTest < ActionDispatch::IntegrationTest
   test "requesting deletion rejects wrong password without creating token or sending email" do
     sign_in @user
 
-    assert_enqueued_emails 0 do
-      post profile_deletion_path, params: { current_password: "WrongPassword123!" }
+    assert_emails 0 do
+      assert_enqueued_jobs 0 do
+        post profile_deletion_path, params: { current_password: "WrongPassword123!" }
+      end
     end
 
     assert_redirected_to edit_profile_path
@@ -49,11 +51,13 @@ class Users::AccountDeletionsControllerTest < ActionDispatch::IntegrationTest
     assert_nil @user.reload.account_deletion_token_digest
   end
 
-  test "requesting deletion with valid password stores hashed token, sends verification email with 30-minute expiry, and can be canceled" do
+  test "requesting deletion with valid password stores hashed token, sends verification email synchronously without enqueueing token in ActiveJob, and can be canceled" do
     sign_in @user
 
-    assert_enqueued_emails 1 do
-      post profile_deletion_path, params: { current_password: @password }
+    assert_emails 1 do
+      assert_enqueued_jobs 0 do
+        post profile_deletion_path, params: { current_password: @password }
+      end
     end
 
     assert_redirected_to edit_profile_path
@@ -78,12 +82,14 @@ class Users::AccountDeletionsControllerTest < ActionDispatch::IntegrationTest
     assert_not @user.account_deletion_pending?
   end
 
-  test "verification email uses the actual request host and port so Gmail link loads confirmation page" do
+  test "verification email uses trusted dev host/port without enqueueing raw token in ActiveJob" do
     sign_in @user
     ActionMailer::Base.deliveries.clear
 
-    perform_enqueued_jobs do
-      post "http://172.22.1.154:9007#{profile_deletion_path}", params: { current_password: @password }
+    assert_emails 1 do
+      assert_enqueued_jobs 0 do
+        post "http://172.22.1.154:9007#{profile_deletion_path}", params: { current_password: @password }
+      end
     end
 
     assert_redirected_to "http://172.22.1.154:9007#{edit_profile_path}"
@@ -102,6 +108,64 @@ class Users::AccountDeletionsControllerTest < ActionDispatch::IntegrationTest
     get extracted_url
     assert_response :success
     assert_select "form#confirm_account_deletion_form"
+  end
+
+  test "blocks Host Header Poisoning and X-Forwarded-Host spoofing in deletion verification emails" do
+    sign_in @user
+    ActionMailer::Base.deliveries.clear
+
+    assert_emails 1 do
+      assert_enqueued_jobs 0 do
+        post profile_deletion_path,
+             params: { current_password: @password },
+             headers: {
+               "HOST" => "evil-phisher.attacker.test",
+               "HTTP_X_FORWARDED_HOST" => "evil-phisher.attacker.test"
+             }
+      end
+    end
+
+    sent_mail = ActionMailer::Base.deliveries.last
+    assert_not_nil sent_mail
+    html = sent_mail.html_part.decoded
+    text = sent_mail.text_part.decoded
+
+    refute_includes html, "evil-phisher.attacker.test"
+    refute_includes text, "evil-phisher.attacker.test"
+    assert_includes html, "http://www.example.com/profile/deletion/confirm?token="
+    assert_includes text, "http://www.example.com/profile/deletion/confirm?token="
+  end
+
+  test "enforces canonical APP_HOST over request host when configured" do
+    sign_in @user
+    ActionMailer::Base.deliveries.clear
+
+    original_app_host = ENV["APP_HOST"]
+    original_app_protocol = ENV["APP_PROTOCOL"]
+    begin
+      ENV["APP_HOST"] = "taxformhub.company.example"
+      ENV["APP_PROTOCOL"] = "https"
+
+      assert_emails 1 do
+        post "http://172.22.1.154:9007#{profile_deletion_path}", params: { current_password: @password }
+      end
+
+      sent_mail = ActionMailer::Base.deliveries.last
+      html = sent_mail.html_part.decoded
+      assert_includes html, "https://taxformhub.company.example/profile/deletion/confirm?token="
+      refute_includes html, "172.22.1.154"
+    ensure
+      ENV["APP_HOST"] = original_app_host
+      ENV["APP_PROTOCOL"] = original_app_protocol
+    end
+  end
+
+  test "AccountMailer blocks enqueueing deletion_verification into ActiveJob/Redis and disables argument logging" do
+    assert_equal false, AccountMailerDeliveryJob.log_arguments
+
+    assert_raises(SecurityError) do
+      AccountMailer.deletion_verification(@user, "never-log-this-secret-token").deliver_later
+    end
   end
 
   test "direct Devise DELETE /users cannot bypass email verification" do
@@ -216,5 +280,276 @@ class Users::AccountDeletionsControllerTest < ActionDispatch::IntegrationTest
     get confirm_profile_deletion_path(token: raw_token)
     assert_redirected_to new_user_session_path
     assert_includes flash[:alert], "expired or is invalid"
+  end
+
+  test "deleting account preserves and anonymizes counterparty invoices, payments, subscriptions, and tax submissions" do
+    @company.update!(
+      email_address: "billing@deletetestcorp.example",
+      phone: "09171234567",
+      address: "123 Private St, Makati",
+      tax_id_number: "123-456-789-000"
+    )
+
+    # Counterparty (@other_user) settled invoice referencing @user's @company
+    counterparty_invoice = Invoice.create!(
+      user: @other_user,
+      sale_from: @other_company,
+      recipient_company: @company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      status: "paid",
+      invoice_number: "CP-INV-#{rand(1000..9999)}",
+      currency: "PHP",
+      total: { "grand_total" => "2500.00", "subtotal" => "2500.00" },
+      line_items_data: [{ "description" => "Retainer", "quantity" => "1", "price" => "2500.00", "tax" => "0" }]
+    )
+    counterparty_payment = Payment.create!(
+      invoice: counterparty_invoice,
+      user: @other_user,
+      amount: 2500.00,
+      payment_method: "Bank Transfer",
+      reference_number: "REF-CP-001",
+      payment_date: Date.current
+    )
+    counterparty_subscription = Subscription.create!(
+      user: @other_user,
+      sale_from_company: @other_company,
+      recipient_company: @company,
+      status: "cancelled",
+      billing_cycle: "monthly",
+      start_date: 2.months.ago.to_date,
+      end_date: 1.month.ago.to_date,
+      current_period_start: 2.months.ago.to_date,
+      current_period_end: 1.month.ago.to_date,
+      next_invoice_date: Date.current + 1.month,
+      quantity: 1,
+      unit_price: 2500.00,
+      currency: "PHP",
+      description: "Ended Contract"
+    )
+    counterparty_tax_submission = TaxSubmission.create!(
+      email: @other_user.email,
+      company: @company,
+      company_name: @company.name,
+      invoice: counterparty_invoice,
+      details: "Processed 2307 for counterparty",
+      reviewed: true,
+      processed: true
+    )
+
+    # Own settled purchase invoice backing an incoming processed tax submission filed TO @other_company
+    own_shared_invoice = Invoice.create!(
+      user: @user,
+      sale_from: @other_company,
+      recipient_company: @company,
+      invoice_type: "purchase",
+      invoice_category: "standard",
+      status: "paid",
+      invoice_number: "OWN-SHARED-#{rand(1000..9999)}",
+      currency: "PHP",
+      recipient_note: "Private buyer note",
+      total: { "grand_total" => "1000.00", "subtotal" => "1000.00" },
+      line_items_data: [{ "description" => "Audit", "quantity" => "1", "price" => "1000.00", "tax" => "0" }]
+    )
+    own_shared_payment = Payment.create!(
+      invoice: own_shared_invoice,
+      user: @user,
+      amount: 1000.00,
+      payment_method: "Bank Transfer",
+      reference_number: "REF-OWN-001",
+      payment_date: Date.current
+    )
+    incoming_partner_tax_submission = TaxSubmission.create!(
+      email: @user.email,
+      company: @other_company,
+      company_name: @other_company.name,
+      invoice: own_shared_invoice,
+      details: "Buyer 2307 filed to Partner Keep Inc",
+      reviewed: true,
+      processed: true
+    )
+
+    # Purely private draft invoice (should still be hard-deleted)
+    private_draft = Invoice.create!(
+      user: @user,
+      sale_from: @company,
+      recipient_company: @other_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      status: "draft",
+      invoice_number: "DRAFT-PRIV-#{rand(1000..9999)}",
+      currency: "PHP",
+      line_items_data: [{ "description" => "Draft item", "quantity" => "1", "price" => "500.00", "tax" => "0" }]
+    )
+
+    @other_user.networks.create!(company: @company)
+
+    sign_in @user
+
+    # Edit profile warns about shared records but allows deletion (all settled/processed)
+    get edit_profile_path
+    assert_response :success
+    assert_select "#account_deletion_shared_records_notice"
+    assert_select "#account_deletion_obligations_blocker", count: 0
+    assert_select "button#open_delete_account_modal_btn:not([disabled])"
+
+    raw_token = @user.generate_account_deletion_token!
+    get confirm_profile_deletion_path(token: raw_token)
+    assert_response :success
+    assert_select "#account_deletion_shared_notice"
+    assert_select "form#confirm_account_deletion_form"
+
+    assert_difference("User.count", -1) do
+      delete confirm_profile_deletion_path, params: { token: raw_token, confirmation_text: "DELETE" }
+    end
+    assert_redirected_to new_user_session_path
+
+    # User and purely private draft are gone
+    assert_not User.exists?(@user.id)
+    assert_not Invoice.exists?(private_draft.id)
+
+    # All counterparty financial & tax records survive 100% intact
+    assert Invoice.exists?(counterparty_invoice.id)
+    assert Payment.exists?(counterparty_payment.id)
+    assert Subscription.exists?(counterparty_subscription.id)
+    assert TaxSubmission.exists?(counterparty_tax_submission.id)
+
+    # Counterparty incoming tax submission & its backing invoice/payment survive anonymized
+    assert TaxSubmission.exists?(incoming_partner_tax_submission.id)
+    assert_equal Users::AccountDeletionService::ANONYMIZED_EMAIL, incoming_partner_tax_submission.reload.email
+    assert Invoice.exists?(own_shared_invoice.id)
+    assert_nil own_shared_invoice.reload.user_id
+    assert_nil own_shared_invoice.recipient_note
+    assert Payment.exists?(own_shared_payment.id)
+    assert_nil own_shared_payment.reload.user_id
+
+    # Referenced company is tombstoned & anonymized in place (PII scrubbed, disconnected from networks)
+    assert Company.exists?(@company.id)
+    tombstoned = @company.reload
+    assert tombstoned.tombstoned?
+    assert tombstoned.anonymized?
+    assert_nil tombstoned.user_id
+    assert_equal "Deleted Company (ID ##{@company.id})", tombstoned.name
+    assert_nil tombstoned.email_address
+    assert_nil tombstoned.phone
+    assert_nil tombstoned.address
+    assert_nil tombstoned.tax_id_number
+    assert_equal "Deleted Company (ID ##{@company.id})", counterparty_tax_submission.reload.company_name
+    assert_equal 0, Network.where(company_id: @company.id).count
+
+    # Counterparty can still view their invoice and tax submissions cleanly, while tombstoned company is hidden from search/connect
+    sign_in @other_user
+    get invoice_path(counterparty_invoice)
+    assert_response :success
+    assert_includes response.body, "Deleted Company (ID ##{@company.id})"
+
+    get tax_submissions_home_path
+    assert_response :success
+
+    get networks_path(query: "Deleted Company")
+    assert_response :success
+    refute_includes response.body, "company_id=#{@company.id}"
+
+    post networks_path, params: { company_id: @company.id }
+    assert_redirected_to networks_path
+    assert_includes flash[:alert], "no longer active"
+  end
+
+  test "blocks deletion request and confirmation when unsettled invoices exist" do
+    Invoice.create!(
+      user: @user,
+      sale_from: @company,
+      recipient_company: @other_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      status: "sent",
+      invoice_number: "OPEN-INV-#{rand(1000..9999)}",
+      currency: "PHP",
+      line_items_data: [{ "description" => "Open work", "quantity" => "1", "price" => "1500.00", "tax" => "0" }]
+    )
+
+    sign_in @user
+
+    # Danger zone disables button and renders active obligations checklist
+    get edit_profile_path
+    assert_response :success
+    assert_select "#account_deletion_obligations_blocker"
+    assert_select "button#open_delete_account_modal_btn[disabled]"
+
+    # Server blocks POST /profile/deletion
+    assert_emails 0 do
+      post profile_deletion_path, params: { current_password: @password }
+    end
+    assert_redirected_to edit_profile_path
+    assert_includes flash[:alert], "unsettled invoice"
+    assert_nil @user.reload.account_deletion_token_digest
+
+    # Even if a token was generated before the invoice became active, GET & DELETE confirm block deletion
+    raw_token = @user.generate_account_deletion_token!
+    get confirm_profile_deletion_path(token: raw_token)
+    assert_response :success
+    assert_select "#account_deletion_confirm_blocker"
+    assert_select "form#confirm_account_deletion_form", count: 0
+
+    assert_no_difference("User.count") do
+      delete confirm_profile_deletion_path, params: { token: raw_token, confirmation_text: "DELETE" }
+    end
+    assert_response :unprocessable_entity
+    assert_includes flash[:alert], "unsettled invoice"
+    assert User.exists?(@user.id)
+  end
+
+  test "blocks deletion when active counterparty subscription or pending tax submission exists" do
+    # Active counterparty subscription referencing @user's company
+    active_sub = Subscription.create!(
+      user: @other_user,
+      sale_from_company: @other_company,
+      recipient_company: @company,
+      status: "active",
+      billing_cycle: "monthly",
+      start_date: 1.week.ago.to_date,
+      current_period_start: 1.week.ago.to_date,
+      current_period_end: 3.weeks.from_now.to_date,
+      next_invoice_date: 3.weeks.from_now.to_date,
+      quantity: 1,
+      unit_price: 500.00,
+      currency: "PHP",
+      description: "Active Monthly Plan"
+    )
+
+    sign_in @user
+    assert_emails 0 do
+      post profile_deletion_path, params: { current_password: @password }
+    end
+    assert_redirected_to edit_profile_path
+    assert_includes flash[:alert], "active subscription"
+
+    # Cancel subscription, then add an unprocessed counterparty tax submission
+    active_sub.update!(status: "cancelled", end_date: Date.current)
+
+    paid_inv = Invoice.create!(
+      user: @other_user,
+      sale_from: @other_company,
+      recipient_company: @company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      status: "paid",
+      invoice_number: "PAID-PEND-TS-#{rand(1000..9999)}",
+      currency: "PHP",
+      line_items_data: [{ "description" => "Item", "quantity" => "1", "price" => "500.00", "tax" => "0" }]
+    )
+    TaxSubmission.create!(
+      email: @other_user.email,
+      company: @company,
+      invoice: paid_inv,
+      details: "Pending Form 2307",
+      processed: false
+    )
+
+    assert_emails 0 do
+      post profile_deletion_path, params: { current_password: @password }
+    end
+    assert_redirected_to edit_profile_path
+    assert_includes flash[:alert], "pending tax submission"
   end
 end

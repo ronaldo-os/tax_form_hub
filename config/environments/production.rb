@@ -107,9 +107,20 @@ Rails.application.configure do
   # caching is enabled.
   config.action_mailer.perform_caching = false
 
-  # Ignore bad email addresses and do not raise email delivery errors.
-  # Set this to true and configure the email server for immediate delivery to raise delivery errors.
-  # config.action_mailer.raise_delivery_errors = false
+  # Raise delivery errors so synchronous security emails (e.g. account deletion verification)
+  # can roll back tokens and surface actionable failures instead of failing silently.
+  config.action_mailer.raise_delivery_errors = true
+
+  prod_mailer_host = ENV["APP_HOST"].presence || ENV["MAILER_HOST"].presence
+  if prod_mailer_host.present?
+    prod_url_options = {
+      host: prod_mailer_host.strip,
+      protocol: ENV.fetch("APP_PROTOCOL", "https")
+    }
+    prod_port = ENV["APP_PORT"].presence || ENV["MAILER_PORT"].presence
+    prod_url_options[:port] = prod_port.to_i if prod_port.present?
+    config.action_mailer.default_url_options = prod_url_options
+  end
 
   # Enable locale fallbacks for I18n (makes lookups for any locale fall back to
   # the I18n.default_locale when a translation cannot be found).
@@ -121,11 +132,14 @@ Rails.application.configure do
   # Do not dump schema after migrations.
   config.active_record.dump_schema_after_migration = false
 
-  # Enable DNS rebinding protection and other `Host` header attacks.
-  # config.hosts = [
-  #   "example.com",     # Allow requests from example.com
-  #   /.*\.example\.com/ # Allow requests from subdomains like `www.example.com`
-  # ]
-  # Skip DNS rebinding protection for the default health check endpoint.
-  # config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  # Enable DNS rebinding & Host Header Poisoning protection via explicit host allowlist.
+  # TODO(security): Always set APP_HOST (and optionally ALLOWED_HOSTS) in production environments.
+  prod_allowed_hosts = [ENV["APP_HOST"], ENV["MAILER_HOST"], *ENV["ALLOWED_HOSTS"].to_s.split(",")]
+                         .map { |h| h.to_s.strip }
+                         .reject(&:blank?)
+                         .uniq
+  if prod_allowed_hosts.any?
+    config.hosts = prod_allowed_hosts
+    config.host_authorization = { exclude: ->(request) { request.path == "/up" } }
+  end
 end

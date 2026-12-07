@@ -17,6 +17,14 @@ class Users::AccountDeletionsController < ApplicationController
       return
     end
 
+    obligations = current_user.account_deletion_obligations
+    if obligations.blocking?
+      redirect_to edit_profile_path,
+                  status: :see_other,
+                  alert: "Cannot delete account while you have #{obligations.blocking_summary_sentence}. Please resolve them first."
+      return
+    end
+
     cooldown_key = "account_deletion_cooldown:user:#{current_user.id}"
     hourly_key = "account_deletion_hourly:user:#{current_user.id}"
 
@@ -34,16 +42,19 @@ class Users::AccountDeletionsController < ApplicationController
     raw_token = current_user.generate_account_deletion_token!
     expires_at = current_user.account_deletion_expires_at
     valid_for_label = view_context.email_duration_label(User::ACCOUNT_DELETION_TOKEN_TTL)
-    confirmation_url = confirm_profile_deletion_url(token: raw_token)
+    trusted_url_options = Security::TrustedUrlOptions.for_mailer(request: request)
 
     begin
+      # Deliver synchronously so raw single-use deletion tokens and confirmation URLs
+      # are never serialized into ActiveJob logs or Redis/Sidekiq payloads, and so SMTP
+      # failures roll back the token cleanly instead of failing silently.
       AccountMailer.deletion_verification(
         current_user,
         raw_token,
         expires_in: User::ACCOUNT_DELETION_TOKEN_TTL,
         expires_at: expires_at,
-        confirmation_url: confirmation_url
-      ).deliver_later
+        url_options: trusted_url_options
+      ).deliver_now
 
       Rails.cache.write(cooldown_key, true, expires_in: REQUEST_COOLDOWN)
       Rails.cache.write(hourly_key, hourly_count + 1, expires_in: 1.hour)
@@ -53,7 +64,7 @@ class Users::AccountDeletionsController < ApplicationController
                   notice: "Verification link sent to #{current_user.email} (valid for #{valid_for_label})."
     rescue StandardError => e
       current_user.clear_account_deletion_token!
-      Rails.logger.error "[Users::AccountDeletionsController#create] Failed to send deletion verification email: #{e.class} - #{e.message}"
+      Rails.logger.error "[Users::AccountDeletionsController#create] Failed to send deletion verification email: #{e.class}"
       redirect_to edit_profile_path, status: :see_other, alert: "Could not send verification email. Please try again."
     end
   end
@@ -83,14 +94,12 @@ class Users::AccountDeletionsController < ApplicationController
       return
     end
 
-    @expires_at = @target_user.account_deletion_expires_at
-    @companies_count = @target_user.companies.count
-    @invoices_count = @target_user.invoices.count
-    @networks_count = @target_user.networks.count
+    assign_confirmation_view_data(@target_user)
   end
 
   # DELETE /profile/deletion/confirm
-  # Finalizes permanent deletion after verifying single-use token, expiry, and typed DELETE confirmation.
+  # Finalizes permanent deletion after verifying single-use token, expiry, active obligations,
+  # and typed DELETE confirmation.
   def destroy
     @token = params[:token].to_s.strip
     @target_user = User.find_by_valid_account_deletion_token(@token)
@@ -109,11 +118,15 @@ class Users::AccountDeletionsController < ApplicationController
       return
     end
 
+    assign_confirmation_view_data(@target_user)
+
+    if @obligations.blocking?
+      flash.now[:alert] = "Cannot delete account while you have #{@obligations.blocking_summary_sentence}. Please resolve them first."
+      render :show, status: :unprocessable_entity
+      return
+    end
+
     unless params[:confirmation_text].to_s.strip.upcase == "DELETE"
-      @expires_at = @target_user.account_deletion_expires_at
-      @companies_count = @target_user.companies.count
-      @invoices_count = @target_user.invoices.count
-      @networks_count = @target_user.networks.count
       flash.now[:alert] = "Please type DELETE to confirm."
       render :show, status: :unprocessable_entity
       return
@@ -133,6 +146,10 @@ class Users::AccountDeletionsController < ApplicationController
       redirect_to new_user_session_path,
                   status: :see_other,
                   notice: "Account permanently deleted."
+    rescue Users::AccountDeletionService::ActiveObligationsError => e
+      @obligations = e.obligations
+      flash.now[:alert] = e.message
+      render :show, status: :unprocessable_entity
     rescue StandardError => e
       Rails.logger.error "[Users::AccountDeletionsController#destroy] Failed to delete user #{@target_user.id}: #{e.class} - #{e.message}"
       redirect_to fallback_redirect_path,
@@ -142,6 +159,14 @@ class Users::AccountDeletionsController < ApplicationController
   end
 
   private
+
+  def assign_confirmation_view_data(user)
+    @expires_at = user.account_deletion_expires_at
+    @companies_count = user.companies.count
+    @invoices_count = user.invoices.count
+    @networks_count = user.networks.count
+    @obligations = user.account_deletion_obligations
+  end
 
   def fallback_redirect_path
     user_signed_in? ? edit_profile_path : new_user_session_path

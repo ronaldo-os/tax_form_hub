@@ -60,7 +60,8 @@ class NetworksController < ApplicationController
           @search_results = matched_companies.reject { |c| existing_ids.include?(c.id) }
         end
       else
-        @search_results = Company.with_attached_profile_image
+        @search_results = Company.active
+                                 .with_attached_profile_image
                                  .where("name ILIKE ?", msg)
                                  .where.not(id: existing_ids)
                                  .limit(20)
@@ -75,7 +76,7 @@ class NetworksController < ApplicationController
           network_companies = current_user.connected_companies.where("name ILIKE ?", msg)
           
           existing_ids = current_user.connected_company_ids + current_user.company_ids
-          other_companies = Company.where("name ILIKE ?", msg).where.not(id: existing_ids).limit(20)
+          other_companies = Company.active.where("name ILIKE ?", msg).where.not(id: existing_ids).limit(20)
           
           render json: { network: network_companies.as_json(methods: [:address, :tax_id_number, :website, :industry, :ownership, :phone, :description, :size, :share_capital, :registration_address, :email_address, :company_id_type, :company_id_number, :tax_id_type, :internal_identifier, :country]), 
                          other: other_companies.as_json(methods: [:address, :tax_id_number, :website, :industry, :ownership, :phone, :description, :size, :share_capital, :registration_address, :email_address, :company_id_type, :company_id_number, :tax_id_type, :internal_identifier, :country]) }
@@ -89,6 +90,11 @@ class NetworksController < ApplicationController
 
   def create
     company = Company.find(params[:company_id])
+
+    if company.tombstoned?
+      redirect_to networks_path, status: :see_other, alert: "This company account is no longer active."
+      return
+    end
     
     # Security check: prevent adding self (if logic dictates) or already added (db constraint handles it but good to check)
     if current_user.connected_companies.include?(company)
@@ -214,13 +220,14 @@ class NetworksController < ApplicationController
     )
 
     begin
+      trusted_url_options = Security::TrustedUrlOptions.for_mailer(request: request)
       NetworkInvitationMailer.invite_company(
         inviter: current_user,
         company_name: company_name.presence,
         recipient_email: email,
         invite_token: invite_token,
         message: message.presence,
-        signup_url: new_user_registration_url(invite_token: invite_token),
+        signup_url: new_user_registration_url(invite_token: invite_token, **trusted_url_options),
         expires_in: INVITE_TOKEN_TTL,
         expires_at: expires_at
       ).deliver_later
@@ -242,14 +249,15 @@ class NetworksController < ApplicationController
     normalized_email = email.to_s.strip.downcase
     return [] if normalized_email.blank?
 
-    companies = Company.with_attached_profile_image
+    companies = Company.active
+                       .with_attached_profile_image
                        .where("LOWER(email_address) = ?", normalized_email)
                        .to_a
 
     user = User.find_by("LOWER(email) = ?", normalized_email)
     if user
-      companies << user.company if user.company.present?
-      companies.concat(user.companies.with_attached_profile_image.to_a)
+      companies << user.company if user.company.present? && !user.company.tombstoned?
+      companies.concat(user.companies.active.with_attached_profile_image.to_a)
     end
 
     companies.compact.uniq(&:id)

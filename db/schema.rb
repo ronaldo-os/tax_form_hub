@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_01_054220) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_07_085646) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -80,18 +80,21 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_01_054220) do
     t.string "company_id_number"
     t.string "tax_id_number"
     t.string "internal_identifier"
-    t.bigint "user_id", null: false
+    t.bigint "user_id"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.string "country"
     t.string "slug"
+    t.boolean "anonymized", default: false, null: false
+    t.datetime "deleted_at"
+    t.index ["anonymized"], name: "index_companies_on_anonymized"
     t.index ["slug"], name: "index_companies_on_slug", unique: true
     t.index ["user_id"], name: "index_companies_on_user_id"
   end
 
   create_table "credit_notes", force: :cascade do |t|
     t.bigint "invoice_id", null: false
-    t.bigint "user_id", null: false
+    t.bigint "user_id"
     t.string "credit_note_number", null: false
     t.decimal "credit_amount", precision: 12, scale: 2, null: false
     t.string "currency", null: false
@@ -99,7 +102,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_01_054220) do
     t.string "status", default: "issued"
     t.date "issue_date", null: false
     t.string "original_invoice_number"
-    t.bigint "created_by_user_id", null: false
+    t.bigint "created_by_user_id"
     t.datetime "created_by_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
     t.jsonb "reference_data", default: {}
     t.datetime "created_at", null: false
@@ -221,7 +224,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_01_054220) do
 
   create_table "payments", force: :cascade do |t|
     t.bigint "invoice_id", null: false
-    t.bigint "user_id", null: false
+    t.bigint "user_id"
     t.decimal "amount", precision: 12, scale: 2, null: false
     t.string "payment_method", null: false
     t.string "reference_number", null: false

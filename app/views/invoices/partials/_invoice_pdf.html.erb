@@ -27,7 +27,7 @@
 
     <div class="row mb-4">
       <!-- Sender and recipient details -->
-      <% sender = invoice.sale_from || invoice.user.company %>
+      <% sender = invoice.sale_from || invoice.user&.company %>
       <% recipient = invoice.recipient_company %>
 
       <div class="col-md-6">

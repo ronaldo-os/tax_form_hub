@@ -9,7 +9,7 @@
     quote_rejected:   { title: "Quotation Rejected",      status: "Rejected", accent: :danger,  subtitle: "#{@sender_user&.email} rejected your quotation." }
   }
   config = action_config[@action] || { title: "#{doc_type} Update", status: "Updated", accent: :primary, subtitle: "Action by #{@sender_user&.email}" }
-  from_name = @original_sender_user&.company&.name || @original_sender_user&.email || @invoice.user.company&.name || @invoice.user.email
+  from_name = @original_sender_user&.company&.name || @original_sender_user&.email || @invoice.sale_from&.name || @invoice.user&.company&.name || @invoice.user&.email || "Deleted Account"
   formatted_total = email_format_amount(@invoice.grand_total, @invoice.currency)
 %>
 <% content_for :email_title, config[:title] %>

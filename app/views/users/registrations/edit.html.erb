@@ -307,23 +307,80 @@
         <hr class="pe-divider">
 
         <!-- Section 5: Danger Zone -->
+        <%
+          deletion_obligations = @account_deletion_obligations || resource.account_deletion_obligations
+          obligation_routes = {
+            subscriptions: subscriptions_path,
+            invoices: invoices_path,
+            tax_submissions: tax_submissions_home_path
+          }
+        %>
         <section class="pe-section pe-section--danger" id="account_deletion_section" aria-labelledby="delete_account_heading">
           <div class="pe-danger-row">
             <div class="min-w-0">
               <h2 class="pe-section-title pe-section-title--danger" id="delete_account_heading">Delete account</h2>
               <p class="pe-section-description mb-0">
-                Permanently remove your account and data. We’ll email a 30-minute confirmation link to <strong><%= resource.email %></strong>.
+                Permanently remove your account and private data. We’ll email a 30-minute confirmation link to <strong><%= resource.email %></strong>.
               </p>
             </div>
 
             <button type="button"
                     id="open_delete_account_modal_btn"
                     class="pe-btn-danger flex-shrink-0"
-                    data-bs-toggle="modal"
-                    data-bs-target="#deleteAccountModal">
+                    <% if deletion_obligations.blocking? %>
+                      disabled
+                      aria-disabled="true"
+                      title="Resolve active obligations below before deleting your account"
+                    <% else %>
+                      data-bs-toggle="modal"
+                      data-bs-target="#deleteAccountModal"
+                    <% end %>>
               Delete account
             </button>
           </div>
+
+          <% if deletion_obligations.blocking? %>
+            <div class="account-deletion-blocker mt-3" id="account_deletion_obligations_blocker" role="region" aria-label="Active obligations blocking account deletion">
+              <div class="account-deletion-blocker-title">
+                Resolve active obligations before deleting your account
+              </div>
+              <p class="account-deletion-blocker-subtitle">
+                To protect ongoing billing and statutory tax records, close or settle the items below first:
+              </p>
+              <ul class="account-deletion-blocker-list">
+                <% deletion_obligations.blocking_items.each do |item| %>
+                  <li class="account-deletion-blocker-item">
+                    <div class="min-w-0">
+                      <div class="account-deletion-blocker-item-title">
+                        <span class="tabular-nums"><%= item.count %></span>
+                        <%= item.label %>
+                      </div>
+                      <div class="account-deletion-blocker-item-desc"><%= item.description %></div>
+                    </div>
+                    <% if (route = obligation_routes[item.route_key]).present? %>
+                      <%= link_to item.action_label, route, class: "account-deletion-blocker-link flex-shrink-0" %>
+                    <% end %>
+                  </li>
+                <% end %>
+              </ul>
+            </div>
+          <% elsif deletion_obligations.shared_records_present? %>
+            <div class="account-deletion-shared-notice mt-3" id="account_deletion_shared_records_notice">
+              <div class="account-deletion-shared-title">Shared counterparty records will be anonymized, not deleted</div>
+              <p class="account-deletion-shared-desc mb-0">
+                Your trading partners still rely on
+                <span class="tabular-nums">
+                  <%= [
+                    (pluralize(deletion_obligations.counterparty_invoices_count, "shared invoice") if deletion_obligations.counterparty_invoices_count.positive?),
+                    (pluralize(deletion_obligations.counterparty_payments_count, "payment record") if deletion_obligations.counterparty_payments_count.positive?),
+                    (pluralize(deletion_obligations.counterparty_subscriptions_count, "historical subscription") if deletion_obligations.counterparty_subscriptions_count.positive?),
+                    (pluralize(deletion_obligations.counterparty_tax_submissions_count, "tax submission") if deletion_obligations.counterparty_tax_submissions_count.positive?)
+                  ].compact.to_sentence %>
+                </span>.
+                Deleting your account removes your personal profile and credentials, while replacing your company reference on those shared records with an anonymized deleted-company placeholder.
+              </p>
+            </div>
+          <% end %>
 
           <% if resource.account_deletion_pending? %>
             <% pending_expires_at = resource.account_deletion_expires_at %>
@@ -365,12 +422,15 @@
 
       <div class="modal-body p-4">
         <div class="profile-delete-warning-box mb-3">
-          <strong>Permanent action.</strong> Confirming the emailed link permanently deletes your account and all data.
+          <strong>Permanent action.</strong> Confirming the emailed link permanently deletes your account, login credentials, and unreferenced data.
+          <% if deletion_obligations.shared_records_present? %>
+            Shared counterparty financial and tax records will be preserved with your company anonymized.
+          <% end %>
         </div>
 
         <%= form_with url: profile_deletion_path, method: :post, local: true, id: "request_account_deletion_form", data: { turbo: false } do |f| %>
           <div class="mb-4">
-            <%= label_tag :delete_account_current_password, "Current password", class: "form-label profile-delete-field-label" %>
+            <%= label_tag :delete_account_current_password, "Current Password", class: "form-label profile-delete-field-label" %>
             <%= password_field_tag :current_password, nil,
                   id: "delete_account_current_password",
                   class: "form-control pe-input",

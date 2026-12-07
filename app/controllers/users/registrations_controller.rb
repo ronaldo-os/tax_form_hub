@@ -23,6 +23,7 @@ class Users::RegistrationsController < Devise::RegistrationsController
   end
 
   def edit
+    @account_deletion_obligations = resource.account_deletion_obligations if resource.present?
     super
   end
 

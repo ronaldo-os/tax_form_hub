@@ -9,7 +9,7 @@
     quote_rejected: "Quotation Rejected"
   }
   heading = action_labels[@action] || "#{doc_type} Update"
-  from_name = @original_sender_user&.company&.name || @original_sender_user&.email || @invoice.user.company&.name || @invoice.user.email
+  from_name = @original_sender_user&.company&.name || @original_sender_user&.email || @invoice.sale_from&.name || @invoice.user&.company&.name || @invoice.user&.email || "Deleted Account"
   formatted_total = email_format_amount(@invoice.grand_total, @invoice.currency)
 %>
 <%= heading.upcase %>
