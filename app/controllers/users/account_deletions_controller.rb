@@ -12,16 +12,34 @@ class Users::AccountDeletionsController < ApplicationController
   # with explicit expiry, and emails a verification link.
   def create
     current_password = params[:current_password].to_s
+    if current_password.blank?
+      respond_create_error(
+        html_alert: "Incorrect password.",
+        json_error: "Please enter your current password.",
+        status: :unprocessable_entity,
+        field: "current_password"
+      )
+      return
+    end
+
     unless current_user.valid_password?(current_password)
-      redirect_to edit_profile_path, status: :see_other, alert: "Incorrect password."
+      respond_create_error(
+        html_alert: "Incorrect password.",
+        json_error: "Incorrect password. Please try again.",
+        status: :unprocessable_entity,
+        field: "current_password"
+      )
       return
     end
 
     obligations = current_user.account_deletion_obligations
     if obligations.blocking?
-      redirect_to edit_profile_path,
-                  status: :see_other,
-                  alert: "Cannot delete account while you have #{obligations.blocking_summary_sentence}. Please resolve them first."
+      respond_create_error(
+        html_alert: obligations.blocking_alert_message,
+        json_error: obligations.blocking_alert_message,
+        status: :unprocessable_entity,
+        field: "base"
+      )
       return
     end
 
@@ -29,13 +47,25 @@ class Users::AccountDeletionsController < ApplicationController
     hourly_key = "account_deletion_hourly:user:#{current_user.id}"
 
     if Rails.cache.read(cooldown_key).present?
-      redirect_to edit_profile_path, status: :see_other, alert: "Verification email already sent. Wait a minute before retrying."
+      message = "Verification email already sent. Wait a minute before retrying."
+      respond_create_error(
+        html_alert: message,
+        json_error: message,
+        status: :too_many_requests,
+        field: "base"
+      )
       return
     end
 
     hourly_count = Rails.cache.read(hourly_key).to_i
     if hourly_count >= MAX_REQUESTS_PER_HOUR
-      redirect_to edit_profile_path, status: :see_other, alert: "Too many requests. Please try again in an hour."
+      message = "Too many requests. Please try again in an hour."
+      respond_create_error(
+        html_alert: message,
+        json_error: message,
+        status: :too_many_requests,
+        field: "base"
+      )
       return
     end
 
@@ -59,13 +89,24 @@ class Users::AccountDeletionsController < ApplicationController
       Rails.cache.write(cooldown_key, true, expires_in: REQUEST_COOLDOWN)
       Rails.cache.write(hourly_key, hourly_count + 1, expires_in: 1.hour)
 
-      redirect_to edit_profile_path,
-                  status: :see_other,
-                  notice: "Verification link sent to #{current_user.email} (valid for #{valid_for_label})."
+      notice = "Verification link sent to #{current_user.email} (valid for #{valid_for_label})."
+      respond_to do |format|
+        format.html { redirect_to edit_profile_path, status: :see_other, notice: notice }
+        format.json do
+          flash[:notice] = notice
+          render json: { ok: true, notice: notice, redirect_url: edit_profile_path }, status: :ok
+        end
+      end
     rescue StandardError => e
       current_user.clear_account_deletion_token!
       Rails.logger.error "[Users::AccountDeletionsController#create] Failed to send deletion verification email: #{e.class}"
-      redirect_to edit_profile_path, status: :see_other, alert: "Could not send verification email. Please try again."
+      message = "Could not send verification email. Please try again."
+      respond_create_error(
+        html_alert: message,
+        json_error: message,
+        status: :service_unavailable,
+        field: "base"
+      )
     end
   end
 
@@ -121,7 +162,7 @@ class Users::AccountDeletionsController < ApplicationController
     assign_confirmation_view_data(@target_user)
 
     if @obligations.blocking?
-      flash.now[:alert] = "Cannot delete account while you have #{@obligations.blocking_summary_sentence}. Please resolve them first."
+      flash.now[:alert] = @obligations.blocking_alert_message
       render :show, status: :unprocessable_entity
       return
     end
@@ -159,6 +200,13 @@ class Users::AccountDeletionsController < ApplicationController
   end
 
   private
+
+  def respond_create_error(html_alert:, json_error:, status:, field:)
+    respond_to do |format|
+      format.html { redirect_to edit_profile_path, status: :see_other, alert: html_alert }
+      format.json { render json: { ok: false, error: json_error, field: field }, status: status }
+    end
+  end
 
   def assign_confirmation_view_data(user)
     @expires_at = user.account_deletion_expires_at

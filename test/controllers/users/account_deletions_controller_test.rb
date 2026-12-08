@@ -33,8 +33,11 @@ class Users::AccountDeletionsControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#account_deletion_section"
     assert_select "button#open_delete_account_modal_btn"
-    assert_select "#deleteAccountModal form#request_account_deletion_form[action='#{profile_deletion_path}']"
+    assert_select "#deleteAccountModal form#request_account_deletion_form[action='#{profile_deletion_path}'][data-ajax-managed='true']"
     assert_select "input#delete_account_current_password[required]"
+    assert_select "#delete_account_current_password_error[role='alert']"
+    assert_select "#delete_account_form_error[role='alert']"
+    assert_select "#delete_account_password_group .pe-password-toggle"
   end
 
   test "requesting deletion rejects wrong password without creating token or sending email" do
@@ -551,5 +554,180 @@ class Users::AccountDeletionsControllerTest < ActionDispatch::IntegrationTest
     end
     assert_redirected_to edit_profile_path
     assert_includes flash[:alert], "pending tax submission"
+  end
+
+  test "blocks sole superadmin from deleting self but allows deletion when another superadmin exists" do
+    # Ensure @user is the sole superadmin in the database
+    User.where(role: "superadmin").where.not(id: @user.id).update_all(role: "user")
+    @user.update!(role: "superadmin")
+    assert @user.sole_superadmin?
+
+    sign_in @user
+
+    # Danger zone disables Delete button and displays sole superadmin blocker
+    get edit_profile_path
+    assert_response :success
+    assert_select "#account_deletion_obligations_blocker"
+    assert_includes response.body, "Sole superadmin account"
+    assert_select "button#open_delete_account_modal_btn[disabled]"
+
+    # Server blocks POST /profile/deletion
+    assert_emails 0 do
+      post profile_deletion_path, params: { current_password: @password }
+    end
+    assert_redirected_to edit_profile_path
+    assert_includes flash[:alert], "sole superadmin"
+    assert_nil @user.reload.account_deletion_token_digest
+
+    # Even with a pre-existing token (e.g. second superadmin demoted later), GET & DELETE confirm block deletion
+    raw_token = @user.generate_account_deletion_token!
+    get confirm_profile_deletion_path(token: raw_token)
+    assert_response :success
+    assert_select "#account_deletion_confirm_blocker"
+    assert_select "form#confirm_account_deletion_form", count: 0
+
+    assert_no_difference("User.count") do
+      delete confirm_profile_deletion_path, params: { token: raw_token, confirmation_text: "DELETE" }
+    end
+    assert_response :unprocessable_entity
+    assert_includes flash[:alert], "sole superadmin"
+    assert User.exists?(@user.id)
+
+    # Service-level call also refuses to delete the sole superadmin
+    assert_raises(Users::AccountDeletionService::ActiveObligationsError) do
+      @user.permanently_delete_account!
+    end
+
+    # Promoting a second superadmin unblocks deletion of the first, then locks the remaining superadmin
+    @other_user.update!(role: "superadmin")
+    assert_not @user.sole_superadmin?
+
+    assert_difference("User.count", -1) do
+      delete confirm_profile_deletion_path, params: { token: raw_token, confirmation_text: "DELETE" }
+    end
+    assert_redirected_to new_user_session_path
+    assert_not User.exists?(@user.id)
+    assert @other_user.reload.sole_superadmin?
+  end
+
+  test "changing email or password immediately revokes any pending deletion verification link" do
+    sign_in @user
+
+    # Request deletion and confirm link is initially active
+    assert_emails 1 do
+      post profile_deletion_path, params: { current_password: @password }
+    end
+    sent_mail = ActionMailer::Base.deliveries.last
+    extracted_token = sent_mail.text_part.decoded[/token=([^\s]+)/, 1]
+    assert extracted_token.present?
+    assert @user.reload.account_deletion_pending?
+
+    # Changing only currency keeps the pending deletion link active
+    put profile_path, params: { user: { email: @user.email, currency: "USD" } }
+    assert_redirected_to edit_profile_path
+    assert @user.reload.account_deletion_pending?
+
+    # Changing email revokes the pending deletion link atomically
+    new_email = "changed_#{Time.now.to_i}_#{rand(10000)}@example.com"
+    put profile_path, params: { user: { email: new_email, currency: "USD" } }
+    assert_redirected_to edit_profile_path
+    assert_includes flash[:notice], "pending account deletion link was canceled"
+
+    @user.reload
+    assert_equal new_email, @user.email
+    assert_nil @user.account_deletion_token_digest
+    assert_nil @user.account_deletion_sent_at
+    assert_not @user.account_deletion_pending?
+
+    # Old email's deletion link is now rejected on both GET and DELETE
+    get confirm_profile_deletion_path(token: extracted_token)
+    assert_redirected_to edit_profile_path
+    assert_includes flash[:alert], "expired or is invalid"
+
+    assert_no_difference("User.count") do
+      delete confirm_profile_deletion_path, params: { token: extracted_token, confirmation_text: "DELETE" }
+    end
+    assert_redirected_to edit_profile_path
+    assert User.exists?(@user.id)
+
+    # Changing password also revokes a newly generated pending deletion token
+    second_token = @user.generate_account_deletion_token!
+    assert @user.reload.account_deletion_pending?
+
+    new_password = "NewPassword456!@#Secure"
+    put profile_path, params: {
+      user: {
+        email: @user.email,
+        currency: @user.currency,
+        current_password: @password,
+        password: new_password,
+        password_confirmation: new_password
+      }
+    }
+    assert_redirected_to edit_profile_path
+    assert_includes flash[:notice], "pending account deletion link was canceled"
+    assert_nil @user.reload.account_deletion_token_digest
+    assert_nil User.find_by_valid_account_deletion_token(second_token)
+  end
+
+  test "JSON deletion request returns inline 422 errors for blank/wrong password and 200 JSON on success" do
+    sign_in @user
+
+    # Blank password -> 422 JSON targeting current_password field (modal stays open)
+    assert_emails 0 do
+      post profile_deletion_path, params: { current_password: "" }, as: :json
+    end
+    assert_response :unprocessable_entity
+    blank_json = JSON.parse(response.body)
+    assert_equal false, blank_json["ok"]
+    assert_equal "current_password", blank_json["field"]
+    assert_includes blank_json["error"], "enter your current password"
+
+    # Wrong password -> 422 JSON targeting current_password field (no redirect, no token)
+    assert_emails 0 do
+      post profile_deletion_path, params: { current_password: "WrongPassword123!" }, as: :json
+    end
+    assert_response :unprocessable_entity
+    wrong_json = JSON.parse(response.body)
+    assert_equal false, wrong_json["ok"]
+    assert_equal "current_password", wrong_json["field"]
+    assert_includes wrong_json["error"], "Incorrect password"
+    assert_nil @user.reload.account_deletion_token_digest
+
+    # Blocking obligation -> 422 JSON targeting modal-level base alert
+    open_inv = Invoice.create!(
+      user: @user,
+      sale_from: @company,
+      recipient_company: @other_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      status: "sent",
+      invoice_number: "JSON-OPEN-#{rand(1000..9999)}",
+      currency: "PHP",
+      line_items_data: [{ "description" => "Open", "quantity" => "1", "price" => "100.00", "tax" => "0" }]
+    )
+    assert_emails 0 do
+      post profile_deletion_path, params: { current_password: @password }, as: :json
+    end
+    assert_response :unprocessable_entity
+    blocked_json = JSON.parse(response.body)
+    assert_equal false, blocked_json["ok"]
+    assert_equal "base", blocked_json["field"]
+    assert_includes blocked_json["error"], "unsettled invoice"
+
+    # Settle invoice -> valid password succeeds with 200 JSON + redirect_url + flash notice
+    open_inv.update!(status: "paid")
+    assert_emails 1 do
+      assert_enqueued_jobs 0 do
+        post profile_deletion_path, params: { current_password: @password }, as: :json
+      end
+    end
+    assert_response :ok
+    ok_json = JSON.parse(response.body)
+    assert_equal true, ok_json["ok"]
+    assert_equal edit_profile_path, ok_json["redirect_url"]
+    assert_includes ok_json["notice"], "30 minutes"
+    assert_includes flash[:notice], "30 minutes"
+    assert @user.reload.account_deletion_pending?
   end
 end

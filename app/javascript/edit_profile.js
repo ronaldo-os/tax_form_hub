@@ -634,6 +634,155 @@ import { hideSkeleton } from './skeleton_loader';
         doc.off('change.profile', '#profile_image_input').on('change.profile', '#profile_image_input', function () {
             handleImageSelection(this);
         });
+
+        // In-modal AJAX submission for Delete Account verification so wrong password / rate limit
+        // errors display inline without closing the modal or losing scroll position.
+        let isDeleteAccountSubmitting = false;
+
+        function clearDeleteAccountModalErrors() {
+            clearFieldError(
+                document.getElementById('delete_account_current_password'),
+                'delete_account_current_password_error'
+            );
+            const formErr = document.getElementById('delete_account_form_error');
+            if (formErr) {
+                formErr.textContent = '';
+                formErr.style.display = 'none';
+            }
+        }
+
+        function showDeleteAccountFormError(message) {
+            const formErr = document.getElementById('delete_account_form_error');
+            if (formErr) {
+                formErr.textContent = message;
+                formErr.style.display = 'block';
+            }
+        }
+
+        function resetDeleteAccountModalState() {
+            clearDeleteAccountModalErrors();
+            const passwordInput = document.getElementById('delete_account_current_password');
+            if (passwordInput) {
+                passwordInput.value = '';
+                passwordInput.type = 'password';
+            }
+            const toggleIcon = document.querySelector('#delete_account_password_group .toggle-password-icon');
+            if (toggleIcon) {
+                toggleIcon.classList.remove('fa-eye-slash');
+                toggleIcon.classList.add('fa-eye');
+            }
+            const submitBtn = document.getElementById('send_account_deletion_email_btn');
+            if (submitBtn) {
+                submitBtn.disabled = false;
+                submitBtn.removeAttribute('aria-busy');
+                submitBtn.textContent = 'Send verification email';
+            }
+            isDeleteAccountSubmitting = false;
+        }
+
+        doc.off('input.profile_delete_pw', '#delete_account_current_password')
+           .on('input.profile_delete_pw', '#delete_account_current_password', function () {
+               clearDeleteAccountModalErrors();
+           });
+
+        doc.off('shown.bs.modal.profile_delete', '#deleteAccountModal')
+           .on('shown.bs.modal.profile_delete', '#deleteAccountModal', function () {
+               clearDeleteAccountModalErrors();
+               const passwordInput = document.getElementById('delete_account_current_password');
+               if (passwordInput) passwordInput.focus();
+           });
+
+        doc.off('hidden.bs.modal.profile_delete', '#deleteAccountModal')
+           .on('hidden.bs.modal.profile_delete', '#deleteAccountModal', function () {
+               resetDeleteAccountModalState();
+           });
+
+        doc.off('submit.profile_delete', '#request_account_deletion_form')
+           .on('submit.profile_delete', '#request_account_deletion_form', async function (e) {
+               e.preventDefault();
+               if (isDeleteAccountSubmitting) return;
+
+               const form = this;
+               const passwordInput = document.getElementById('delete_account_current_password');
+               const submitBtn = document.getElementById('send_account_deletion_email_btn');
+
+               clearDeleteAccountModalErrors();
+
+               if (!passwordInput || !passwordInput.value) {
+                   setFieldError(
+                       passwordInput,
+                       'delete_account_current_password_error',
+                       'Please enter your current password.'
+                   );
+                   if (passwordInput) passwordInput.focus();
+                   return;
+               }
+
+               const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+               const authInput = form.querySelector('input[name="authenticity_token"]');
+               const csrfToken = (csrfMeta && csrfMeta.getAttribute('content')) || (authInput && authInput.value) || '';
+
+               isDeleteAccountSubmitting = true;
+               let didSucceed = false;
+               if (submitBtn) {
+                   submitBtn.disabled = true;
+                   submitBtn.setAttribute('aria-busy', 'true');
+                   submitBtn.textContent = 'Sending...';
+               }
+
+               try {
+                   const response = await fetch(form.action, {
+                       method: 'POST',
+                       credentials: 'same-origin',
+                       headers: {
+                           'Accept': 'application/json',
+                           'X-CSRF-Token': csrfToken,
+                           'X-Requested-With': 'XMLHttpRequest'
+                       },
+                       body: new FormData(form)
+                   });
+
+                   let payload = null;
+                   const contentType = response.headers.get('content-type') || '';
+                   if (contentType.includes('application/json')) {
+                       payload = await response.json();
+                   }
+
+                   if (response.ok && payload && payload.ok) {
+                       didSucceed = true;
+                       const rawRedirect = typeof payload.redirect_url === 'string' ? payload.redirect_url.trim() : '';
+                       const safeRedirect = (rawRedirect.startsWith('/') && !rawRedirect.startsWith('//'))
+                           ? rawRedirect
+                           : window.location.pathname;
+                       window.location.assign(safeRedirect);
+                       return;
+                   }
+
+                   let errorMsg = (payload && payload.error) || 'Could not verify your password. Please try again.';
+                   if (response.status === 401 || response.status === 403 || (response.status === 422 && !payload)) {
+                       errorMsg = 'Your session expired. Please refresh the page and try again.';
+                   }
+
+                   if (payload && payload.field === 'current_password') {
+                       setFieldError(passwordInput, 'delete_account_current_password_error', errorMsg);
+                       passwordInput.focus();
+                       passwordInput.select();
+                   } else {
+                       showDeleteAccountFormError(errorMsg);
+                   }
+               } catch (_err) {
+                   showDeleteAccountFormError('Network error while sending verification email. Please check your connection and try again.');
+               } finally {
+                   if (!didSucceed) {
+                       isDeleteAccountSubmitting = false;
+                       if (submitBtn) {
+                           submitBtn.disabled = false;
+                           submitBtn.removeAttribute('aria-busy');
+                           submitBtn.textContent = 'Send verification email';
+                       }
+                   }
+               }
+           });
     }
 
     initDelegatedListeners();

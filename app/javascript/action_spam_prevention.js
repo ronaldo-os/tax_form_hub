@@ -278,6 +278,7 @@ function setupFormSubmitProtection() {
   document.addEventListener('submit', function (event) {
     const form = event.target.closest('form') || event.target;
     if (!form || form.tagName !== 'FORM') return;
+    if (form.dataset.ajaxManaged === 'true') return;
 
     const method = (form.getAttribute('method') || 'get').toLowerCase();
     const isGetForm = method === 'get' && !form.querySelector('input[name="_method"]');

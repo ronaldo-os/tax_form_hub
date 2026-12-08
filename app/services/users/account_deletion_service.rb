@@ -15,13 +15,14 @@ module Users
 
       def initialize(obligations, message = nil)
         @obligations = obligations
-        super(message || "Cannot delete account while active financial or tax obligations exist: #{obligations.blocking_summary_sentence}.")
+        super(message || obligations.blocking_alert_message)
       end
     end
 
     ObligationItem = Struct.new(:key, :label, :count, :description, :action_label, :route_key, keyword_init: true)
 
     ObligationsSummary = Struct.new(
+      :sole_superadmin,
       :active_subscriptions_count,
       :unsettled_invoices_count,
       :pending_tax_submissions_count,
@@ -32,8 +33,13 @@ module Users
       :tombstoned_companies_count,
       keyword_init: true
     ) do
+      def sole_superadmin?
+        sole_superadmin == true
+      end
+
       def blocking?
-        active_subscriptions_count.to_i.positive? ||
+        sole_superadmin? ||
+          active_subscriptions_count.to_i.positive? ||
           unsettled_invoices_count.to_i.positive? ||
           pending_tax_submissions_count.to_i.positive?
       end
@@ -51,6 +57,17 @@ module Users
 
       def blocking_items
         items = []
+
+        if sole_superadmin?
+          items << ObligationItem.new(
+            key: :sole_superadmin,
+            label: "Sole superadmin account",
+            count: nil,
+            description: "Assign superadmin access to another user before deleting this account so admin tax review workflows remain accessible.",
+            action_label: nil,
+            route_key: nil
+          )
+        end
 
         if active_subscriptions_count.to_i.positive?
           items << ObligationItem.new(
@@ -88,12 +105,31 @@ module Users
         items
       end
 
-      def blocking_summary_sentence
+      def financial_summary_sentence
         parts = []
         parts << "#{active_subscriptions_count} active #{active_subscriptions_count == 1 ? 'subscription' : 'subscriptions'}" if active_subscriptions_count.to_i.positive?
         parts << "#{unsettled_invoices_count} unsettled #{unsettled_invoices_count == 1 ? 'invoice' : 'invoices'}" if unsettled_invoices_count.to_i.positive?
         parts << "#{pending_tax_submissions_count} pending tax #{pending_tax_submissions_count == 1 ? 'submission' : 'submissions'}" if pending_tax_submissions_count.to_i.positive?
         parts.to_sentence
+      end
+
+      def blocking_summary_sentence
+        parts = []
+        parts << "sole superadmin role" if sole_superadmin?
+        financial = financial_summary_sentence
+        parts << financial if financial.present?
+        parts.to_sentence
+      end
+
+      def blocking_alert_message
+        financial = financial_summary_sentence
+        if sole_superadmin? && financial.present?
+          "Cannot delete the sole superadmin account, and you still have #{financial}. Assign another superadmin and resolve active obligations first."
+        elsif sole_superadmin?
+          "Cannot delete the sole superadmin account. Assign another superadmin before closing this account."
+        else
+          "Cannot delete account while you have #{financial}. Please resolve them first."
+        end
       end
     end
 
@@ -106,6 +142,7 @@ module Users
     def obligations
       owned_company_ids = owned_company_ids_for_user
 
+      sole_superadmin = @user.sole_superadmin?
       active_subscriptions_count = count_active_subscriptions(owned_company_ids)
       unsettled_invoices_count = count_unsettled_invoices(owned_company_ids)
       pending_tax_submissions_count = count_pending_tax_submissions(owned_company_ids)
@@ -113,6 +150,7 @@ module Users
       shared = compute_shared_records_summary(owned_company_ids)
 
       ObligationsSummary.new(
+        sole_superadmin: sole_superadmin,
         active_subscriptions_count: active_subscriptions_count,
         unsettled_invoices_count: unsettled_invoices_count,
         pending_tax_submissions_count: pending_tax_submissions_count,
@@ -128,6 +166,11 @@ module Users
     # preserving and anonymizing shared counterparty financial & tax records.
     def delete!
       ActiveRecord::Base.transaction do
+        # Lock all superadmin rows in deterministic order when deleting a superadmin
+        # so two concurrent superadmin deletions cannot leave zero superadmins.
+        if @user.superadmin?
+          User.where(role: "superadmin").order(:id).lock.load
+        end
         @user.lock!
 
         current_obligations = obligations

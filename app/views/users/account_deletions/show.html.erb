@@ -20,7 +20,7 @@
     <h1 class="account-deletion-title">Confirm permanent account deletion</h1>
     <p class="account-deletion-subtitle">
       <% if obligations.blocking? %>
-        This account cannot be deleted until active financial and tax obligations are resolved.
+        This account cannot be deleted until the requirements below are resolved.
       <% else %>
         Type <strong>DELETE</strong> below to permanently close this account and erase your personal data.
       <% end %>
@@ -49,21 +49,23 @@
 
     <% if obligations.blocking? %>
       <div class="account-deletion-blocker mb-4" id="account_deletion_confirm_blocker" role="alert">
-        <div class="account-deletion-blocker-title">Active obligations must be resolved first</div>
+        <div class="account-deletion-blocker-title">Requirements must be resolved first</div>
         <p class="account-deletion-blocker-subtitle">
-          Settle, cancel, or archive these items before finalizing account deletion:
+          Resolve the items below before finalizing account deletion:
         </p>
         <ul class="account-deletion-blocker-list">
           <% obligations.blocking_items.each do |item| %>
             <li class="account-deletion-blocker-item">
               <div class="min-w-0">
                 <div class="account-deletion-blocker-item-title">
-                  <span class="tabular-nums"><%= item.count %></span>
+                  <% if item.count.present? %>
+                    <span class="tabular-nums"><%= item.count %></span>
+                  <% end %>
                   <%= item.label %>
                 </div>
                 <div class="account-deletion-blocker-item-desc"><%= item.description %></div>
               </div>
-              <% if user_signed_in? && (route = obligation_routes[item.route_key]).present? %>
+              <% if user_signed_in? && item.action_label.present? && (route = obligation_routes[item.route_key]).present? %>
                 <%= link_to item.action_label, route, class: "account-deletion-blocker-link flex-shrink-0" %>
               <% end %>
             </li>

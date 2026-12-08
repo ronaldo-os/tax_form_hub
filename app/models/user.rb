@@ -67,6 +67,7 @@ class User < ApplicationRecord
 
   # Callbacks
   after_initialize :set_defaults, if: :new_record?
+  before_save :revoke_account_deletion_token_on_credential_change
 
   # Methods
   def display_name
@@ -75,6 +76,10 @@ class User < ApplicationRecord
 
   def superadmin?
     role == "superadmin"
+  end
+
+  def sole_superadmin?
+    superadmin? && !User.where(role: "superadmin").where.not(id: id).exists?
   end
 
   # Memoized count of unread notifications to avoid repeated DB queries per request
@@ -160,5 +165,14 @@ class User < ApplicationRecord
   def set_defaults
     self.role ||= "user"
     self.currency ||= "PHP"
+  end
+
+  def revoke_account_deletion_token_on_credential_change
+    return unless persisted?
+    return unless account_deletion_token_digest.present? || account_deletion_sent_at.present?
+    return unless will_save_change_to_email? || will_save_change_to_encrypted_password?
+
+    self.account_deletion_token_digest = nil
+    self.account_deletion_sent_at = nil
   end
 end

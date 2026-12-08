@@ -342,22 +342,24 @@
           <% if deletion_obligations.blocking? %>
             <div class="account-deletion-blocker mt-3" id="account_deletion_obligations_blocker" role="region" aria-label="Active obligations blocking account deletion">
               <div class="account-deletion-blocker-title">
-                Resolve active obligations before deleting your account
+                Resolve active requirements before deleting your account
               </div>
               <p class="account-deletion-blocker-subtitle">
-                To protect ongoing billing and statutory tax records, close or settle the items below first:
+                To protect ongoing billing, statutory tax records, and admin access, resolve the items below first:
               </p>
               <ul class="account-deletion-blocker-list">
                 <% deletion_obligations.blocking_items.each do |item| %>
                   <li class="account-deletion-blocker-item">
                     <div class="min-w-0">
                       <div class="account-deletion-blocker-item-title">
-                        <span class="tabular-nums"><%= item.count %></span>
+                        <% if item.count.present? %>
+                          <span class="tabular-nums"><%= item.count %></span>
+                        <% end %>
                         <%= item.label %>
                       </div>
                       <div class="account-deletion-blocker-item-desc"><%= item.description %></div>
                     </div>
-                    <% if (route = obligation_routes[item.route_key]).present? %>
+                    <% if item.action_label.present? && (route = obligation_routes[item.route_key]).present? %>
                       <%= link_to item.action_label, route, class: "account-deletion-blocker-link flex-shrink-0" %>
                     <% end %>
                   </li>
@@ -428,16 +430,36 @@
           <% end %>
         </div>
 
-        <%= form_with url: profile_deletion_path, method: :post, local: true, id: "request_account_deletion_form", data: { turbo: false } do |f| %>
+        <%= form_with url: profile_deletion_path, method: :post, local: true, id: "request_account_deletion_form", html: { novalidate: true }, data: { turbo: false, ajax_managed: "true" } do |f| %>
+          <div id="delete_account_form_error"
+               class="profile-delete-inline-alert mb-3"
+               role="alert"
+               aria-live="polite"
+               style="display: none;"></div>
+
           <div class="mb-4">
             <%= label_tag :delete_account_current_password, "Current Password", class: "form-label profile-delete-field-label" %>
-            <%= password_field_tag :current_password, nil,
-                  id: "delete_account_current_password",
-                  class: "form-control pe-input",
-                  placeholder: "Enter current password",
-                  autocomplete: "current-password",
-                  required: true %>
-            <p class="pe-field-help">
+            <div class="input-group pe-password-group" id="delete_account_password_group">
+              <%= password_field_tag :current_password, nil,
+                    id: "delete_account_current_password",
+                    class: "form-control pe-input toggle-password-input",
+                    placeholder: "Enter current password",
+                    autocomplete: "current-password",
+                    aria: {
+                      describedby: "delete_account_password_help delete_account_current_password_error",
+                      invalid: "false"
+                    },
+                    required: true %>
+              <span class="input-group-text pe-password-toggle" role="button" tabindex="0" aria-label="Toggle current password visibility" title="Show or hide password">
+                <i class="fa-solid fa-eye toggle-password-icon" aria-hidden="true"></i>
+              </span>
+            </div>
+            <div id="delete_account_current_password_error"
+                 class="pe-field-error"
+                 role="alert"
+                 aria-live="polite"
+                 style="display: none;"></div>
+            <p id="delete_account_password_help" class="pe-field-help">
               Nothing is deleted until you confirm via email.
             </p>
           </div>

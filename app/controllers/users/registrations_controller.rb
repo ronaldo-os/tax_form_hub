@@ -69,6 +69,7 @@ class Users::RegistrationsController < Devise::RegistrationsController
     permitted_params = account_update_params.dup
     remove_photo = ActiveModel::Type::Boolean.new.cast(permitted_params.delete(:remove_profile_image))
     uploading_new_photo = permitted_params[:profile_image].present?
+    had_pending_deletion = resource.account_deletion_pending?
 
     resource_updated = update_resource(resource, permitted_params)
     yield resource if block_given?
@@ -80,9 +81,18 @@ class Users::RegistrationsController < Devise::RegistrationsController
         photo_removed = true
       end
 
+      credentials_changed = resource.saved_change_to_email? || resource.saved_change_to_encrypted_password?
+      if had_pending_deletion && credentials_changed
+        Rails.cache.delete("account_deletion_cooldown:user:#{resource.id}")
+      end
+
       # Only show success message if some change was actually saved
       if resource.saved_changes.any? || uploading_new_photo || photo_removed
-        set_flash_message_for_update(resource, prev_unconfirmed_email)
+        if had_pending_deletion && credentials_changed
+          flash[:notice] = "Your account has been updated. Your pending account deletion link was canceled for security."
+        else
+          set_flash_message_for_update(resource, prev_unconfirmed_email)
+        end
       else
         flash[:notice] = "No changes were made."
       end
@@ -90,6 +100,7 @@ class Users::RegistrationsController < Devise::RegistrationsController
       bypass_sign_in resource, scope: resource_name if sign_in_after_change_password?
       respond_with resource, location: after_update_path_for(resource)
     else
+      @account_deletion_obligations = resource.account_deletion_obligations
       clean_up_passwords resource
       set_minimum_password_length
       render :edit, status: :unprocessable_entity
