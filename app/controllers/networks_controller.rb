@@ -1,17 +1,39 @@
+# frozen_string_literal: true
+
 class NetworksController < ApplicationController
   before_action :authenticate_user!
   include HttpCaching
 
   before_action :disable_cache_headers, only: [:index]
 
+  INVITE_EMAIL_REGEX = /\A[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\z/
+  MAX_INVITES_PER_HOUR = 10
+  INVITE_TOKEN_TTL = NetworkInvitationMailer::INVITE_TOKEN_TTL
+  REQUEST_RESEND_COOLDOWN = 60.seconds
+
   def index
-    @networks = current_user.networks.includes(company: { profile_image_attachment: :blob })
-                              .order("companies.name ASC")
+    my_company_ids = owned_company_ids
+
+    @networks = current_user.approved_networks
+                            .includes(company: { profile_image_attachment: :blob })
+                            .order("companies.name ASC")
+
+    @pending_sent_networks = current_user.pending_networks
+                                         .includes(company: { profile_image_attachment: :blob })
+                                         .order(created_at: :desc)
+
+    @incoming_requests = if my_company_ids.any?
+                           Network.active_pending
+                                  .where(company_id: my_company_ids)
+                                  .where.not(user_id: current_user.id)
+                                  .includes(:company, user: [:company, :companies])
+                                  .order(created_at: :desc)
+                         else
+                           Network.none
+                         end
 
     connected_ids = @networks.map(&:company_id)
     if connected_ids.any?
-      my_company_ids = (current_user.companies.pluck(:id) << current_user.company_id).compact.uniq
-
       sale_company_ids = Invoice.where(user_id: current_user.id, invoice_type: "sale", recipient_company_id: connected_ids)
                                 .distinct
                                 .pluck(:recipient_company_id)
@@ -43,18 +65,21 @@ class NetworksController < ApplicationController
       cleaned_query = params[:query].to_s.strip
       msg = "%#{cleaned_query}%"
       connected_company_ids = current_user.connected_company_ids
-      own_company_ids = (current_user.company_ids + [current_user.company_id]).compact.uniq
-      existing_ids = (connected_company_ids + own_company_ids).uniq
+      pending_company_ids = current_user.pending_networks.pluck(:company_id)
+      existing_ids = (connected_company_ids + pending_company_ids + my_company_ids).uniq
 
       if cleaned_query.match?(INVITE_EMAIL_REGEX)
         normalized_email = cleaned_query.downcase
         matched_companies = find_companies_by_email(normalized_email)
 
-        if normalized_email == current_user.email.to_s.downcase || matched_companies.any? { |c| own_company_ids.include?(c.id) }
+        if normalized_email == current_user.email.to_s.downcase || matched_companies.any? { |c| my_company_ids.include?(c.id) }
           @own_company_match = true
           @search_results = []
         elsif (connected_match = matched_companies.find { |c| connected_company_ids.include?(c.id) })
           @already_connected_match = connected_match
+          @search_results = []
+        elsif (pending_match = matched_companies.find { |c| pending_company_ids.include?(c.id) })
+          @pending_request_match = pending_match
           @search_results = []
         else
           @search_results = matched_companies.reject { |c| existing_ids.include?(c.id) }
@@ -74,14 +99,14 @@ class NetworksController < ApplicationController
         if params[:query].present?
           msg = "%#{params[:query]}%"
           network_companies = current_user.connected_companies.where("name ILIKE ?", msg)
-          
-          existing_ids = current_user.connected_company_ids + current_user.company_ids
+
+          existing_ids = current_user.connected_company_ids + current_user.pending_networks.pluck(:company_id) + current_user.company_ids
           other_companies = Company.active.where("name ILIKE ?", msg).where.not(id: existing_ids).limit(20)
-          
-          render json: { network: network_companies.as_json(methods: [:address, :tax_id_number, :website, :industry, :ownership, :phone, :description, :size, :share_capital, :registration_address, :email_address, :company_id_type, :company_id_number, :tax_id_type, :internal_identifier, :country]), 
+
+          render json: { network: network_companies.as_json(methods: [:address, :tax_id_number, :website, :industry, :ownership, :phone, :description, :size, :share_capital, :registration_address, :email_address, :company_id_type, :company_id_number, :tax_id_type, :internal_identifier, :country]),
                          other: other_companies.as_json(methods: [:address, :tax_id_number, :website, :industry, :ownership, :phone, :description, :size, :share_capital, :registration_address, :email_address, :company_id_type, :company_id_number, :tax_id_type, :internal_identifier, :country]) }
         else
-          render json: { network: current_user.connected_companies.as_json(methods: [:address, :tax_id_number, :website, :industry, :ownership, :phone, :description, :size, :share_capital, :registration_address, :email_address, :company_id_type, :company_id_number, :tax_id_type, :internal_identifier, :country]), 
+          render json: { network: current_user.connected_companies.as_json(methods: [:address, :tax_id_number, :website, :industry, :ownership, :phone, :description, :size, :share_capital, :registration_address, :email_address, :company_id_type, :company_id_number, :tax_id_type, :internal_identifier, :country]),
                          other: [] }
         end
       end
@@ -95,39 +120,113 @@ class NetworksController < ApplicationController
       redirect_to networks_path, status: :see_other, alert: "This company account is no longer active."
       return
     end
-    
-    # Security check: prevent adding self (if logic dictates) or already added (db constraint handles it but good to check)
+
     if current_user.connected_companies.include?(company)
       redirect_to networks_path, status: :see_other, alert: "Company is already in your network."
       return
     end
 
-    if current_user.companies.include?(company)
-       redirect_to networks_path, status: :see_other, alert: "You cannot add your own company to your network."
-       return
+    if owned_company_ids.include?(company.id)
+      redirect_to networks_path, status: :see_other, alert: "You cannot add your own company to your network."
+      return
     end
 
-    @network = current_user.networks.build(company: company)
+    if current_user.pending_networks.exists?(company_id: company.id)
+      redirect_to networks_path, status: :see_other, alert: "A partner request to #{company.name} is already pending approval."
+      return
+    end
 
-    if @network.save
-      set_undo_flash(action: "network_add", data: { company_id: company.id }, return_to: networks_path)
-      redirect_to networks_path, status: :see_other, notice: "#{company.name} added to your network."
+    if send_partner_approval_request!(company)
+      redirect_to networks_path,
+                  status: :see_other,
+                  notice: "Partner request sent to #{company.name} (#{@sent_recipient_email}). Waiting for their approval."
     else
-      redirect_to networks_path(query: params[:query]), status: :see_other, alert: "Failed to add company."
+      redirect_to networks_path(query: params[:query]),
+                  status: :see_other,
+                  alert: @partner_request_error || "Failed to send partner request."
     end
   end
 
-  INVITE_EMAIL_REGEX = /\A[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\z/
-  MAX_INVITES_PER_HOUR = 10
-  INVITE_TOKEN_TTL = NetworkInvitationMailer::INVITE_TOKEN_TTL
+  def approve
+    network = find_incoming_pending_network
+    unless network
+      redirect_to networks_path, status: :see_other, alert: "Partner request not found or already responded to."
+      return
+    end
+
+    if network.approve!(reciprocal: true)
+      dispatch_decision_notifications(network, decision: "approved")
+      redirect_to networks_path,
+                  status: :see_other,
+                  notice: "Approved partner request from #{network.requester_display_name}."
+    else
+      redirect_to networks_path, status: :see_other, alert: "This partner request has already been processed."
+    end
+  end
+
+  def reject
+    network = find_incoming_pending_network
+    unless network
+      redirect_to networks_path, status: :see_other, alert: "Partner request not found or already responded to."
+      return
+    end
+
+    if network.reject!
+      dispatch_decision_notifications(network, decision: "rejected")
+      redirect_to networks_path,
+                  status: :see_other,
+                  notice: "Declined partner request from #{network.requester_display_name}."
+    else
+      redirect_to networks_path, status: :see_other, alert: "This partner request has already been processed."
+    end
+  end
+
+  def resend
+    network = current_user.pending_networks.includes(:company).find_by(id: params[:id])
+    unless network
+      redirect_to networks_path, status: :see_other, alert: "Pending partner request not found."
+      return
+    end
+
+    if network.approval_sent_at.present? && network.approval_sent_at > REQUEST_RESEND_COOLDOWN.ago
+      redirect_to networks_path,
+                  status: :see_other,
+                  alert: "Approval email was just sent to #{network.company.name}. Please wait a minute before resending."
+      return
+    end
+
+    if send_partner_approval_request!(network.company, existing_network: network)
+      redirect_to networks_path,
+                  status: :see_other,
+                  notice: "Partner approval email resent to #{network.company.name} (#{@sent_recipient_email})."
+    else
+      redirect_to networks_path,
+                  status: :see_other,
+                  alert: @partner_request_error || "Could not resend partner approval email."
+    end
+  end
 
   def destroy
-    @network = current_user.networks.find(params[:id])
+    @network = current_user.networks.includes(:company).find(params[:id])
     company_id = @network.company_id
     company_name = @network.company.name
+    was_pending = @network.pending?
+    was_approved = @network.approved?
+
     @network.destroy
-    set_undo_flash(action: "network_remove", data: { company_id: company_id }, return_to: networks_path)
-    redirect_to networks_path, status: :see_other, notice: "#{company_name} removed from your network."
+
+    if was_approved
+      set_undo_flash(
+        action: "network_remove",
+        data: { company_id: company_id, previous_status: "approved" },
+        return_to: networks_path
+      )
+      redirect_to networks_path, status: :see_other, notice: "#{company_name} removed from your network."
+    elsif was_pending
+      redirect_to networks_path, status: :see_other, notice: "Partner request to #{company_name} canceled."
+    else
+      redirect_to networks_path, status: :see_other, notice: "#{company_name} removed."
+    end
   end
 
   def invite
@@ -159,10 +258,11 @@ class NetworksController < ApplicationController
     # Check if the company or user is already registered on Tax Form Hub
     existing_user = User.find_by("LOWER(email) = ?", email)
     candidate_companies = find_companies_by_email(email)
-    own_company_ids = (current_user.company_ids + [current_user.company_id]).compact.uniq
+    my_company_ids = owned_company_ids
     connected_company_ids = current_user.connected_company_ids
+    pending_company_ids = current_user.pending_networks.pluck(:company_id)
 
-    if candidate_companies.any? { |c| own_company_ids.include?(c.id) }
+    if candidate_companies.any? { |c| my_company_ids.include?(c.id) }
       redirect_to networks_path, status: :see_other, alert: "You cannot invite your own company."
       return
     end
@@ -174,13 +274,22 @@ class NetworksController < ApplicationController
       return
     end
 
+    if (pending_company = candidate_companies.find { |c| pending_company_ids.include?(c.id) })
+      redirect_to networks_path,
+                  status: :see_other,
+                  alert: "A partner request to #{pending_company.name} (#{email}) is already pending approval."
+      return
+    end
+
     if (existing_company = candidate_companies.first)
-      network = current_user.networks.build(company: existing_company)
-      if network.save
-        set_undo_flash(action: "network_add", data: { company_id: existing_company.id }, return_to: networks_path)
-        redirect_to networks_path, status: :see_other, notice: "#{existing_company.name} is already registered and has been added to your network."
+      if send_partner_approval_request!(existing_company)
+        redirect_to networks_path,
+                    status: :see_other,
+                    notice: "#{existing_company.name} is already registered. A partner approval request has been emailed to #{@sent_recipient_email}."
       else
-        redirect_to networks_path, status: :see_other, alert: "Unable to connect with #{existing_company.name}."
+        redirect_to networks_path,
+                    status: :see_other,
+                    alert: @partner_request_error || "Unable to send partner request to #{existing_company.name}."
       end
       return
     end
@@ -244,6 +353,72 @@ class NetworksController < ApplicationController
   end
 
   private
+
+  def owned_company_ids
+    (current_user.company_ids + [current_user.company_id]).compact.uniq
+  end
+
+  def find_incoming_pending_network
+    my_ids = owned_company_ids
+    return nil if my_ids.empty?
+
+    Network.pending
+           .where(company_id: my_ids)
+           .where.not(user_id: current_user.id)
+           .includes(:company, user: [:company, :companies])
+           .find_by(id: params[:id])
+  end
+
+  def send_partner_approval_request!(company, existing_network: nil)
+    recipient_email = company.email_address.presence || company.user&.email
+    if recipient_email.blank?
+      @partner_request_error = "#{company.name} does not have a contact email configured for partner approvals."
+      return false
+    end
+
+    network = existing_network || current_user.networks.find_or_initialize_by(company: company)
+    was_new_record = network.new_record?
+    previous_attrs = network.persisted? ? network.attributes.slice("status", "approval_token_digest", "approval_sent_at", "approval_expires_at", "responded_at") : nil
+
+    raw_token = network.generate_approval_token!
+    trusted_url_options = Security::TrustedUrlOptions.for_mailer(request: request)
+
+    begin
+      # Deliver synchronously so raw approval tokens never leak into ActiveJob/Redis
+      # and SMTP failures cleanly roll back the pending request.
+      NetworkConnectionMailer.partner_request(
+        network,
+        raw_token,
+        url_options: trusted_url_options
+      ).deliver_now
+
+      NotificationService.notify_network_request_received(network)
+      set_undo_flash(action: "network_add", data: { company_id: company.id }, return_to: networks_path) if existing_network.nil?
+
+      @sent_recipient_email = recipient_email
+      true
+    rescue StandardError => e
+      if was_new_record
+        network.destroy
+      elsif previous_attrs.present?
+        network.update_columns(previous_attrs.merge("updated_at" => Time.current))
+      end
+      Rails.logger.error "[NetworksController#send_partner_approval_request!] Failed to send partner approval email: #{e.class}"
+      @partner_request_error = "Could not send partner approval email to #{company.name}. Please try again."
+      false
+    end
+  end
+
+  def dispatch_decision_notifications(network, decision:)
+    NotificationService.notify_network_request_decision(network, decision: decision)
+    NetworkConnectionMailer.partner_request_decision(
+      network,
+      decision: decision,
+      url_options: Security::TrustedUrlOptions.for_mailer(request: request)
+    ).deliver_later
+  rescue StandardError => e
+    Rails.logger.error "[NetworksController#dispatch_decision_notifications] #{e.class}"
+  end
 
   def find_companies_by_email(email)
     normalized_email = email.to_s.strip.downcase

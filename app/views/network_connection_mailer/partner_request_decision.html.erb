@@ -1,0 +1,31 @@
+<%
+  responded_label = email_expiration_timestamp(@responded_at)
+  title = @approved ? "Partner request approved" : "Partner request declined"
+  subtitle = if @approved
+               "#{@company&.name} approved your partner request. They are now connected in your Tax Form Hub network."
+             else
+               "#{@company&.name} declined your partner request on Tax Form Hub."
+             end
+%>
+<% content_for :email_title, title %>
+<% content_for :email_category, "Network Request" %>
+<% content_for :email_accent, (@approved ? "success" : "danger") %>
+<% content_for :email_preheader, subtitle %>
+
+<%= render "shared/mailer/header",
+      title: title,
+      subtitle: subtitle,
+      status_label: (@approved ? "Approved" : "Declined"),
+      status_tone: (@approved ? :success : :danger) %>
+
+<%= render "shared/mailer/details_table", rows: [
+      { label: "Company", value: @company&.name, emphasize: true },
+      { label: "Status", value: (@approved ? "Connected" : "Declined"), emphasize: true },
+      { label: "Updated At", value: responded_label }
+    ] %>
+
+<%= render "shared/mailer/button",
+      label: "View My Network",
+      url: @networks_url,
+      tone: :primary,
+      show_fallback_url: true %>

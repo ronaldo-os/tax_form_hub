@@ -8,7 +8,14 @@ Rails.application.routes.draw do
     collection do
       post :invite
     end
+    member do
+      patch :approve
+      patch :reject
+      post :resend
+    end
   end
+  get  "networks/requests/review",  to: "network_requests#show",    as: :review_network_request
+  post "networks/requests/respond", to: "network_requests#respond", as: :respond_network_request
   get "invoices/index"
   resources :tax_rates, only: [:create, :update, :destroy]
   resources :units, only: [:create, :destroy]

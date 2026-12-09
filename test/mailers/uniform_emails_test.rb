@@ -273,4 +273,43 @@ class UniformEmailsTest < ActionMailer::TestCase
       expected_text: @recipient.email
     )
   end
+
+  test "NetworkConnectionMailer renders uniform Approve/Reject emails and blocks spoofed hosts" do
+    network = @sender.networks.create!(company: @recipient_company, status: "pending", approval_expires_at: 7.days.from_now)
+
+    req_mail = NetworkConnectionMailer.partner_request(
+      network,
+      "partner-token-xyz",
+      url_options: { protocol: "https", host: "evil-phisher.attacker.test" }
+    )
+    assert_uniform_email_design(
+      req_mail,
+      expected_category: "Network Request",
+      expected_text: "Approve Request",
+      expected_plain_text: "partner connection request"
+    )
+    html = req_mail.html_part.decoded
+    text = req_mail.text_part.decoded
+    assert_includes html, "Reject Request"
+    assert_includes html, "decision=approve"
+    assert_includes html, "decision=reject"
+    refute_includes html, "evil-phisher.attacker.test"
+    assert_includes html, "http://www.example.com/networks/requests/review"
+    assert_includes text, "Approve this request:"
+    assert_includes text, "Reject this request:"
+
+    approved_mail = NetworkConnectionMailer.partner_request_decision(network, decision: "approved")
+    assert_uniform_email_design(
+      approved_mail,
+      expected_category: "Network Request",
+      expected_text: "Partner request approved"
+    )
+
+    rejected_mail = NetworkConnectionMailer.partner_request_decision(network, decision: "rejected")
+    assert_uniform_email_design(
+      rejected_mail,
+      expected_category: "Network Request",
+      expected_text: "Partner request declined"
+    )
+  end
 end

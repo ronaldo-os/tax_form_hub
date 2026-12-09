@@ -381,11 +381,15 @@ class UndoActionService
     def undo_network_remove(data, user, return_to)
       company = Company.find_by(id: data["company_id"].to_i)
       return failure("Company could not be found.", return_to: return_to) unless company
+      return failure("This company is no longer active.", return_to: return_to) if company.tombstoned?
 
       own_company_ids = (user.company_ids + [user.company_id]).compact.uniq
       return failure("Cannot add your own company to your network.", return_to: return_to) if own_company_ids.include?(company.id)
 
-      user.networks.find_or_create_by!(company: company)
+      restored_status = data["previous_status"].to_s == "pending" ? "pending" : "approved"
+      network = user.networks.find_or_initialize_by(company: company)
+      network.status = restored_status
+      network.save!
       success("Undo complete: #{company.name} restored to your network.", return_to: return_to)
     end
 
@@ -394,8 +398,10 @@ class UndoActionService
       return failure("Company is no longer in your network.", return_to: return_to) unless network
 
       company_name = network.company&.name || "Company"
+      was_pending = network.pending?
       network.destroy!
-      success("Undo complete: #{company_name} removed from your network.", return_to: return_to)
+      msg = was_pending ? "Undo complete: partner request to #{company_name} canceled." : "Undo complete: #{company_name} removed from your network."
+      success(msg, return_to: return_to)
     end
 
     # --- Notification Handlers ---

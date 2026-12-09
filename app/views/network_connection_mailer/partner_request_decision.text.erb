@@ -1,0 +1,17 @@
+<%
+  responded_label = email_expiration_timestamp(@responded_at)
+%>
+<%= @approved ? "PARTNER REQUEST APPROVED" : "PARTNER REQUEST DECLINED" %>
+
+<% if @approved %>
+<%= @company&.name %> approved your partner request. They are now connected in your Tax Form Hub network.
+<% else %>
+<%= @company&.name %> declined your partner request on Tax Form Hub.
+<% end %>
+
+Company: <%= @company&.name %>
+Status: <%= @approved ? "Connected" : "Declined" %>
+Updated At: <%= responded_label %>
+
+View My Network:
+<%= @networks_url %>

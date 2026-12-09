@@ -68,7 +68,7 @@
             <div class="network-autocomplete-popover position-absolute w-100 mt-2">
               <div class="network-popover-header d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
                 <span class="networks-popover-title tabular-nums">Directory matches (<%= @search_results.count %>)</span>
-                <span class="networks-popover-hint">Select Add to connect</span>
+                <span class="networks-popover-hint">Sends an approval email to the company</span>
               </div>
               <div class="list-group list-group-flush network-search-list overflow-auto" style="max-height: 340px;">
                 <% @search_results.each do |company| %>
@@ -93,7 +93,7 @@
                       </div>
                     </div>
                     <%= button_to networks_path(company_id: company.id, query: params[:query]), method: :post, class: "btn btn-primary btn-sm network-add-btn flex-shrink-0 text-nowrap", data: { turbo_frame: "_top" } do %>
-                      Add
+                      Request
                     <% end %>
                   </div>
                 <% end %>
@@ -123,6 +123,20 @@
               <%= link_to company_path(@already_connected_match), class: "btn btn-sm network-ghost-btn", data: { turbo_frame: "_top" } do %>
                 View profile
               <% end %>
+            </div>
+          <% elsif @pending_request_match.present? %>
+            <% cleaned_query = params[:query].to_s.strip %>
+            <div class="network-autocomplete-popover network-pending-request-popover position-absolute w-100 mt-2 p-4 text-center">
+              <div class="avatar-circle-icon mx-auto mb-3 d-flex align-items-center justify-content-center rounded-circle">
+                <svg class="net-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <circle cx="12" cy="12" r="10"/>
+                  <polyline points="12 6 12 12 16 14"/>
+                </svg>
+              </div>
+              <p class="fw-semibold mb-1 network-empty-title">Approval pending</p>
+              <p class="network-empty-subtitle mb-0">
+                You already sent a partner request to <strong><%= @pending_request_match.name %></strong> (<%= cleaned_query %>). Waiting for their response.
+              </p>
             </div>
           <% elsif @own_company_match %>
             <div class="network-autocomplete-popover network-empty-search-popover position-absolute w-100 mt-2 p-4 text-center">
@@ -166,6 +180,106 @@
         </turbo-frame>
       </div>
     </section>
+
+    <!-- Incoming Partner Requests (Awaiting Your Approval) -->
+    <% if @incoming_requests.any? %>
+      <section class="network-requests-panel mb-4" id="incoming_partner_requests_section" aria-label="Incoming partner requests">
+        <div class="network-requests-panel-header d-flex align-items-center justify-content-between gap-2">
+          <div class="d-flex align-items-center gap-2">
+            <h2 class="network-requests-panel-title mb-0">Incoming partner requests</h2>
+            <span class="badge network-request-count-badge tabular-nums"><%= @incoming_requests.size %></span>
+          </div>
+          <span class="network-requests-panel-hint">Approve to connect and allow invoicing &amp; Form 2307 submissions</span>
+        </div>
+
+        <div class="network-requests-list">
+          <% @incoming_requests.each do |req| %>
+            <div class="network-request-row d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-3" id="incoming_network_request_<%= req.id %>">
+              <div class="min-w-0">
+                <div class="network-request-row-title text-truncate">
+                  <%= req.requester_display_name %>
+                  <span class="network-request-row-target">requested to connect with <strong><%= req.company.name %></strong></span>
+                </div>
+                <div class="network-request-row-meta tabular-nums">
+                  <span><%= req.user&.email %></span>
+                  <span aria-hidden="true">&middot;</span>
+                  <span>Sent <%= time_ago_in_words(req.approval_sent_at || req.created_at) %> ago</span>
+                </div>
+              </div>
+              <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <%= button_to approve_network_path(req),
+                      method: :patch,
+                      class: "btn btn-sm network-req-approve-btn",
+                      form: { class: "m-0" } do %>
+                  Approve
+                <% end %>
+                <%= button_to reject_network_path(req),
+                      method: :patch,
+                      class: "btn btn-sm network-req-reject-btn",
+                      form: { class: "m-0" },
+                      data: { turbo_confirm: "Decline partner request from #{req.requester_display_name}?" } do %>
+                  Reject
+                <% end %>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      </section>
+    <% end %>
+
+    <!-- Outgoing Pending Partner Requests -->
+    <% if @pending_sent_networks.any? %>
+      <section class="network-requests-panel network-requests-panel--sent mb-4" id="pending_partner_requests_section" aria-label="Pending partner requests">
+        <div class="network-requests-panel-header d-flex align-items-center justify-content-between gap-2">
+          <div class="d-flex align-items-center gap-2">
+            <h2 class="network-requests-panel-title mb-0">Pending partner requests</h2>
+            <span class="badge network-request-count-badge network-request-count-badge--pending tabular-nums"><%= @pending_sent_networks.size %></span>
+          </div>
+          <span class="network-requests-panel-hint">Awaiting approval from the target company</span>
+        </div>
+
+        <div class="network-requests-list">
+          <% @pending_sent_networks.each do |req| %>
+            <div class="network-request-row d-flex flex-column flex-sm-row align-items-start align-items-sm-center justify-content-between gap-3" id="pending_network_request_<%= req.id %>">
+              <div class="min-w-0">
+                <div class="network-request-row-title text-truncate">
+                  <%= req.company.name %>
+                  <span class="network-pending-pill">Pending approval</span>
+                </div>
+                <div class="network-request-row-meta tabular-nums">
+                  <% if req.recipient_email.present? %>
+                    <span>Emailed <%= req.recipient_email %></span>
+                    <span aria-hidden="true">&middot;</span>
+                  <% end %>
+                  <% if req.approval_expires_at.present? %>
+                    <% if req.approval_expired? %>
+                      <span class="text-danger">Expired</span>
+                    <% else %>
+                      <span>Expires in <%= distance_of_time_in_words(Time.current, req.approval_expires_at) %></span>
+                    <% end %>
+                  <% end %>
+                </div>
+              </div>
+              <div class="d-flex align-items-center gap-2 flex-shrink-0">
+                <%= button_to resend_network_path(req),
+                      method: :post,
+                      class: "btn btn-sm network-ghost-btn",
+                      form: { class: "m-0" } do %>
+                  Resend email
+                <% end %>
+                <%= button_to network_path(req),
+                      method: :delete,
+                      class: "btn btn-sm network-req-cancel-btn",
+                      form: { class: "m-0" },
+                      data: { turbo_confirm: "Cancel partner request to #{req.company.name}?" } do %>
+                  Cancel
+                <% end %>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      </section>
+    <% end %>
 
     <!-- Connected Companies Section -->
     <% if @networks.any? %>
@@ -489,7 +603,7 @@
                   maxlength: 254,
                   required: true %>
             <div class="form-text">
-              Already registered on Tax Form Hub? We’ll connect them directly.
+              Already registered on Tax Form Hub? We’ll email them a partner approval request.
             </div>
           </div>
 

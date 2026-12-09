@@ -49,7 +49,7 @@ class DashboardsController < ApplicationController
     end
 
     branch_location_completed = current_user.locations.exists?
-    connect_partner_completed = current_user.networks.exists?
+    connect_partner_completed = current_user.approved_networks.exists?
     first_invoice_completed = current_user.invoices.exists?
 
     steps = [
@@ -336,7 +336,7 @@ class DashboardsController < ApplicationController
         credit_notes_count: credit_notes_count,
 
         locations_count: current_user.locations.count,
-        networks_count: current_user.networks.count,
+        networks_count: current_user.approved_networks.count,
         total_counterparties_count: (top_customers.size + top_vendors.size)
       },
       charts: {

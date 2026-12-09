@@ -1,0 +1,29 @@
+<% content_for :page_title, @completed_decision == "approved" ? "Partner Request Approved" : "Partner Request Declined" %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+<% is_approved = (@completed_decision == "approved") %>
+
+<div class="network-request-review-page">
+  <div class="network-request-review-card <%= is_approved ? 'network-request-review-card--success' : 'network-request-review-card--danger' %>">
+    <div class="network-request-eyebrow <%= is_approved ? 'text-success' : 'text-danger' %>">
+      <%= is_approved ? "Connection Active" : "Request Declined" %>
+    </div>
+    <h1 class="network-request-title">
+      <%= is_approved ? "Partner request approved" : "Partner request declined" %>
+    </h1>
+    <p class="network-request-subtitle mb-4">
+      <% if is_approved %>
+        <strong><%= @requester_name %></strong> is now connected with <strong><%= @company&.name %></strong> on Tax Form Hub. Both sides have been notified.
+      <% else %>
+        You declined the partner connection request from <strong><%= @requester_name %></strong> for <strong><%= @company&.name %></strong>. They have been notified and were not added to your network.
+      <% end %>
+    </p>
+
+    <div class="d-flex justify-content-end">
+      <%= link_to(user_signed_in? ? networks_path : new_user_session_path, class: "btn btn-primary btn-sm px-3") do %>
+        <%= user_signed_in? ? "Go to My Network" : "Sign in to Tax Form Hub" %>
+      <% end %>
+    </div>
+  </div>
+</div>

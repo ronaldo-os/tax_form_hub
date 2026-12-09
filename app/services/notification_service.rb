@@ -99,6 +99,41 @@ class NotificationService
       )
     end
 
+    def notify_network_request_received(network)
+      recipient_user = network.company&.user
+      return unless recipient_user
+
+      notify(
+        recipient: recipient_user,
+        actor: network.user,
+        notifiable: network,
+        category: :system,
+        action: "network_request_received",
+        title: "New Partner Request",
+        message: "#{network.requester_display_name} requested to connect with #{network.company.name}.",
+        target_url: "/networks"
+      )
+    end
+
+    def notify_network_request_decision(network, decision:)
+      recipient_user = network.user
+      return unless recipient_user
+
+      company_name = network.company&.name || "A company"
+      approved = decision.to_s == "approved"
+
+      notify(
+        recipient: recipient_user,
+        actor: network.company&.user,
+        notifiable: network,
+        category: :system,
+        action: approved ? "network_request_approved" : "network_request_rejected",
+        title: approved ? "Partner Request Approved" : "Partner Request Declined",
+        message: approved ? "#{company_name} approved your partner request and is now in your network." : "#{company_name} declined your partner request.",
+        target_url: "/networks"
+      )
+    end
+
     def notify_invoice_sent(invoice, recipient_user, actor = nil)
       return unless recipient_user
 

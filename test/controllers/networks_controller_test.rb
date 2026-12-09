@@ -21,10 +21,42 @@ class NetworksControllerTest < ActionDispatch::IntegrationTest
     assert_select "turbo-frame#search_results"
   end
 
-  test "should add company to network" do
+  test "should add company as pending partner request and send approval email synchronously" do
+    @other_company.update!(email_address: "partners@acme.example")
+    ActionMailer::Base.deliveries.clear
+
     assert_difference("@user.networks.count", 1) do
-      post networks_url, params: { company_id: @other_company.id }
+      assert_emails 1 do
+        assert_enqueued_jobs 0 do
+          post "http://172.22.1.154:9007#{networks_path}", params: { company_id: @other_company.id }
+        end
+      end
     end
+    assert_redirected_to "http://172.22.1.154:9007#{networks_path}"
+    assert_includes flash[:notice], "Waiting for their approval"
+
+    network = @user.networks.find_by!(company: @other_company)
+    assert network.pending?
+    assert network.approval_token_digest.present?
+    refute_includes @user.reload.connected_companies, @other_company
+
+    # Email contains both Approve and Reject links with trusted host
+    sent_mail = ActionMailer::Base.deliveries.last
+    assert_equal ["partners@acme.example"], sent_mail.to
+    html = sent_mail.html_part.decoded
+    assert_includes html, "Approve Request"
+    assert_includes html, "Reject Request"
+    assert_match %r{http://172\.22\.1\.154:9007/networks/requests/review\?[^"]*decision=approve}, html
+    assert_match %r{http://172\.22\.1\.154:9007/networks/requests/review\?[^"]*decision=reject}, html
+
+    # Pending request appears in Pending section, not Connected cards, and does not grant company profile access yet
+    get networks_url
+    assert_response :success
+    assert_select "#pending_partner_requests_section #pending_network_request_#{network.id}", count: 1
+    assert_select "#networks_content .network-company-card", count: 0
+    assert_select "#network_cards_grid", count: 0
+
+    get company_path(@other_company)
     assert_redirected_to networks_path
   end
 
@@ -141,21 +173,26 @@ class NetworksControllerTest < ActionDispatch::IntegrationTest
     assert_includes flash[:alert], "own email"
   end
 
-  test "inviting an already registered company email connects them directly without sending invite email" do
+  test "inviting an already registered company email sends a pending partner approval request email" do
     @other_company.update!(email_address: "contact@acme-registered.com")
+    ActionMailer::Base.deliveries.clear
 
     assert_difference("@user.networks.count", 1) do
-      assert_enqueued_emails 0 do
-        post invite_networks_url, params: {
-          invite_company: {
-            company_name: @other_company.name,
-            email: "contact@acme-registered.com"
+      assert_emails 1 do
+        assert_enqueued_jobs 0 do
+          post invite_networks_url, params: {
+            invite_company: {
+              company_name: @other_company.name,
+              email: "contact@acme-registered.com"
+            }
           }
-        }
+        end
       end
     end
     assert_redirected_to networks_path
-    assert_includes flash[:notice], "already registered and has been added to your network"
+    assert_includes flash[:notice], "partner approval request has been emailed"
+    assert @user.networks.find_by!(company: @other_company).pending?
+    refute_includes @user.reload.connected_companies, @other_company
   end
 
   test "invited recipient signing up via invite token prefills fields and auto-connects companies" do
@@ -309,5 +346,139 @@ class NetworksControllerTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select ".network-already-connected-popover", text: /already connected with #{Regexp.escape(@other_company.name)}/i
     assert_select ".network-empty-search-popover", count: 0
+  end
+
+  test "email approval link is read-only on GET and approves mutually on POST with single-use token" do
+    requester_company = Company.create!(name: "Requester Solutions", user: @user)
+    @user.update!(company: requester_company)
+    ActionMailer::Base.deliveries.clear
+
+    post networks_url, params: { company_id: @other_company.id }
+    network = @user.networks.find_by!(company: @other_company)
+    sent_mail = ActionMailer::Base.deliveries.last
+    raw_token = sent_mail.text_part.decoded[/review\?[^&\s]*token=([^\s&]+)/, 1]
+    assert raw_token.present?
+
+    # Signed-out recipient clicks Approve link in Gmail -> read-only standalone review page (no state change on GET)
+    sign_out @user
+    get review_network_request_url(token: raw_token, decision: "approve")
+    assert_response :success
+    assert_select ".app-sidebar", count: 0
+    assert_select "#confirm_approve_partner_btn"
+    assert_select "#confirm_reject_partner_btn"
+    assert network.reload.pending?, "GET must never mutate approval state"
+
+    # Confirm approval via POST -> approves mutually, invalidates token, notifies requester
+    assert_enqueued_emails 1 do
+      post respond_network_request_url, params: { token: raw_token, decision: "approve" }
+    end
+    assert_response :success
+    assert_includes response.body, "Partner request approved"
+
+    assert network.reload.approved?
+    assert_nil network.approval_token_digest
+    assert_includes @user.reload.connected_companies, @other_company
+    assert_includes @other_company.user.reload.connected_companies, requester_company
+
+    # Replaying the token fails cleanly
+    post respond_network_request_url, params: { token: raw_token, decision: "approve" }
+    assert_response :unprocessable_entity
+    assert_includes response.body, "unavailable"
+  end
+
+  test "email rejection link declines request on POST and allows re-requesting later" do
+    ActionMailer::Base.deliveries.clear
+    post networks_url, params: { company_id: @other_company.id }
+    network = @user.networks.find_by!(company: @other_company)
+    sent_mail = ActionMailer::Base.deliveries.last
+    raw_token = sent_mail.text_part.decoded[/review\?[^&\s]*token=([^\s&]+)/, 1]
+
+    sign_out @user
+    get review_network_request_url(token: raw_token, decision: "reject")
+    assert_response :success
+    assert network.reload.pending?
+
+    assert_enqueued_emails 1 do
+      post respond_network_request_url, params: { token: raw_token, decision: "reject" }
+    end
+    assert_response :success
+    assert_includes response.body, "Partner request declined"
+
+    assert network.reload.rejected?
+    assert_nil network.approval_token_digest
+    refute_includes @user.reload.connected_companies, @other_company
+
+    # Requester can later re-request the rejected company
+    sign_in @user
+    assert_emails 1 do
+      post networks_url, params: { company_id: @other_company.id }
+    end
+    assert network.reload.pending?
+  end
+
+  test "in-app incoming request approve/reject enforces company ownership and blocks unauthorized users" do
+    post networks_url, params: { company_id: @other_company.id }
+    network = @user.networks.find_by!(company: @other_company)
+
+    # Unauthorized third party cannot approve or reject
+    stranger = User.create!(email: "stranger_#{Time.now.to_i}_#{rand(1000)}@example.com", password: "Password123!@#Secure")
+    sign_in stranger
+    patch approve_network_url(network)
+    assert_redirected_to networks_path
+    assert network.reload.pending?
+
+    # Wrong signed-in user opening email review link is redirected with alert
+    raw_token = network.generate_approval_token!
+    get review_network_request_url(token: raw_token, decision: "approve")
+    assert_redirected_to networks_path
+    assert_includes flash[:alert], "different company account"
+
+    # Target company owner sees incoming request on /networks and approves it in-app
+    sign_in @other_company.user
+    get networks_url
+    assert_response :success
+    assert_select "#incoming_partner_requests_section #incoming_network_request_#{network.id}", count: 1
+
+    assert_enqueued_emails 1 do
+      patch approve_network_url(network)
+    end
+    assert_redirected_to networks_path
+    assert network.reload.approved?
+  end
+
+  test "expired approval token is rejected, resend rotates token with cooldown, and deliver_later is blocked" do
+    ActionMailer::Base.deliveries.clear
+    post networks_url, params: { company_id: @other_company.id }
+    network = @user.networks.find_by!(company: @other_company)
+    raw_token = network.generate_approval_token!
+
+    # Resend within 60s cooldown is blocked
+    assert_emails 0 do
+      post resend_network_url(network)
+    end
+    assert_redirected_to networks_path
+    assert_includes flash[:alert], "wait a minute"
+
+    # After cooldown, resend rotates token and sends fresh email
+    network.update_column(:approval_sent_at, 2.minutes.ago)
+    assert_emails 1 do
+      post resend_network_url(network)
+    end
+    assert_redirected_to networks_path
+    assert_includes flash[:notice], "resent"
+
+    # Old token is now invalidated; expired token is rejected
+    fresh_token = network.generate_approval_token!
+    network.update_column(:approval_expires_at, 1.hour.ago)
+    sign_out @user
+    get review_network_request_url(token: fresh_token, decision: "approve")
+    assert_response :success
+    assert_includes response.body, "unavailable"
+
+    # Guarded delivery job blocks enqueueing raw approval token into ActiveJob/Redis
+    assert_equal false, NetworkConnectionMailerDeliveryJob.log_arguments
+    assert_raises(SecurityError) do
+      NetworkConnectionMailer.partner_request(network, "secret-approval-token").deliver_later
+    end
   end
 end

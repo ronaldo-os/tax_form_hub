@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_07_085646) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_09_074327) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -196,8 +196,16 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_07_085646) do
     t.bigint "company_id", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.string "status", default: "approved", null: false
+    t.string "approval_token_digest"
+    t.datetime "approval_sent_at"
+    t.datetime "approval_expires_at"
+    t.datetime "responded_at"
+    t.index ["approval_token_digest"], name: "index_networks_on_approval_token_digest", unique: true
+    t.index ["company_id", "status"], name: "index_networks_on_company_id_and_status"
     t.index ["company_id"], name: "index_networks_on_company_id"
     t.index ["user_id", "company_id"], name: "index_networks_on_user_id_and_company_id", unique: true
+    t.index ["user_id", "status"], name: "index_networks_on_user_id_and_status"
     t.index ["user_id"], name: "index_networks_on_user_id"
   end
 

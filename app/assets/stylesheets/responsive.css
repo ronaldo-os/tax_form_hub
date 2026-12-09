@@ -2121,6 +2121,247 @@
   color: var(--net-text-muted);
 }
 
+/* Partner Approval Requests Panels & Standalone Review Page */
+.networks-page .network-requests-panel {
+  background: var(--net-surface);
+  border: 1px solid var(--net-border);
+  border-radius: 10px;
+  overflow: hidden;
+}
+
+.networks-page .network-requests-panel-header {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--net-border);
+  background: var(--net-surface-subtle);
+}
+
+.networks-page .network-requests-panel-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--net-text-primary);
+}
+
+.networks-page .network-requests-panel-hint {
+  font-size: 0.75rem;
+  color: var(--net-text-muted);
+}
+
+.networks-page .network-request-count-badge {
+  background: rgba(0, 174, 255, 0.12);
+  color: #0284c7;
+  font-size: 0.72rem;
+  font-weight: 600;
+  padding: 0.2rem 0.5rem;
+  border-radius: 999px;
+}
+
+.networks-page .network-request-count-badge--pending {
+  background: rgba(245, 158, 11, 0.14);
+  color: #b45309;
+}
+
+[data-theme="dark"] .networks-page .network-request-count-badge--pending {
+  color: #fbbf24;
+}
+
+.networks-page .network-request-row {
+  padding: 0.875rem 1rem;
+}
+
+.networks-page .network-request-row + .network-request-row {
+  border-top: 1px solid var(--net-border);
+}
+
+.networks-page .network-request-row-title {
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--net-text-primary);
+}
+
+.networks-page .network-request-row-target {
+  font-weight: 400;
+  color: var(--net-text-secondary);
+}
+
+.networks-page .network-request-row-meta {
+  font-size: 0.78125rem;
+  color: var(--net-text-muted);
+  margin-top: 0.15rem;
+}
+
+.networks-page .network-pending-pill {
+  display: inline-block;
+  margin-left: 0.5rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  background: rgba(245, 158, 11, 0.12);
+  color: #b45309;
+  vertical-align: middle;
+}
+
+[data-theme="dark"] .networks-page .network-pending-pill {
+  color: #fbbf24;
+}
+
+.networks-page .network-req-approve-btn,
+.network-request-approve-solid-btn {
+  background-color: #10b981 !important;
+  border: 1px solid #10b981 !important;
+  color: #ffffff !important;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border-radius: 6px;
+}
+
+.networks-page .network-req-approve-btn:hover,
+.network-request-approve-solid-btn:hover {
+  background-color: #059669 !important;
+  border-color: #059669 !important;
+  color: #ffffff !important;
+}
+
+.networks-page .network-req-reject-btn,
+.networks-page .network-req-cancel-btn,
+.network-request-reject-outline-btn {
+  background-color: transparent !important;
+  border: 1px solid rgba(220, 38, 38, 0.35) !important;
+  color: #dc2626 !important;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border-radius: 6px;
+}
+
+.networks-page .network-req-reject-btn:hover,
+.networks-page .network-req-cancel-btn:hover,
+.network-request-reject-outline-btn:hover {
+  background-color: #dc2626 !important;
+  border-color: #dc2626 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="dark"] .networks-page .network-req-reject-btn,
+[data-theme="dark"] .networks-page .network-req-cancel-btn,
+[data-theme="dark"] .network-request-reject-outline-btn {
+  color: #f87171 !important;
+  border-color: rgba(248, 113, 113, 0.4) !important;
+}
+
+.network-request-reject-solid-btn {
+  background-color: #dc2626 !important;
+  border: 1px solid #dc2626 !important;
+  color: #ffffff !important;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border-radius: 6px;
+}
+
+.network-request-reject-solid-btn:hover {
+  background-color: #b91c1c !important;
+  border-color: #b91c1c !important;
+  color: #ffffff !important;
+}
+
+.network-request-approve-outline-btn {
+  background-color: transparent !important;
+  border: 1px solid rgba(16, 185, 129, 0.45) !important;
+  color: #047857 !important;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  border-radius: 6px;
+}
+
+.network-request-approve-outline-btn:hover {
+  background-color: #10b981 !important;
+  border-color: #10b981 !important;
+  color: #ffffff !important;
+}
+
+[data-theme="dark"] .network-request-approve-outline-btn {
+  color: #34d399 !important;
+}
+
+.network-request-review-page {
+  min-height: 75vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2.5rem 1.25rem;
+}
+
+.network-request-review-card {
+  width: 100%;
+  max-width: 520px;
+  padding: 2rem 2.25rem;
+  background-color: var(--card-bg, #ffffff);
+  border: 1px solid var(--border-color, #cbd5e1);
+  border-radius: 10px;
+  color: var(--text-main, #0f172a);
+}
+
+.network-request-review-card--primary {
+  border-top: 3px solid #00aeff;
+}
+
+.network-request-review-card--success {
+  border-top: 3px solid #10b981;
+}
+
+.network-request-review-card--danger {
+  border-top: 3px solid #dc2626;
+}
+
+.network-request-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: #0284c7;
+  margin-bottom: 0.5rem;
+}
+
+.network-request-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  margin: 0 0 0.4rem;
+  line-height: 1.3;
+}
+
+.network-request-subtitle {
+  font-size: 0.875rem;
+  color: var(--text-muted, #64748b);
+  margin: 0 0 1.5rem;
+  line-height: 1.5;
+}
+
+.network-request-summary {
+  background: var(--bg-secondary, #f8fafc);
+  border: 1px solid var(--border-color, #e5e7eb);
+  border-radius: 8px;
+  padding: 0.875rem 1rem;
+}
+
+.network-request-summary-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.35rem 0;
+  font-size: 0.8125rem;
+}
+
+.network-request-summary-row + .network-request-summary-row {
+  border-top: 1px solid var(--border-color, #e5e7eb);
+}
+
+.network-request-note {
+  font-size: 0.8125rem;
+  color: var(--text-muted, #64748b);
+  line-height: 1.5;
+}
+
 /* Responsive Adjustments */
 @media (max-width: 767.98px) {
   .networks-page .network-filter-search-wrap,

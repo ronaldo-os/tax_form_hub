@@ -1,0 +1,27 @@
+<%
+  valid_for = email_duration_label(@expires_in)
+  expires_at_label = email_expiration_timestamp(@expires_at)
+%>
+<% content_for :email_footer_note, "This request expires in #{valid_for} (#{expires_at_label})." %>
+PARTNER CONNECTION REQUEST
+
+<%= @requester_name %> would like to add <%= @company&.name %> as a partner on Tax Form Hub
+so you can exchange invoices, quotes, and Form 2307 submissions.
+
+Requesting Partner: <%= @requester_name %>
+Requested By: <%= @requester&.email %>
+Target Company: <%= @company&.name %>
+Request Valid For: <%= valid_for %>
+Expires At: <%= expires_at_label %>
+
+Approve this request:
+<%= @approve_url %>
+
+Reject this request:
+<%= @reject_url %>
+
+Review request:
+<%= @review_url %>
+
+Don't recognize this company? Reject the request or ignore this email.
+They will not be connected to your company unless you approve.

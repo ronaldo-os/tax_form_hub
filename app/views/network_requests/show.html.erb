@@ -1,0 +1,75 @@
+<% content_for :page_title, "Review Partner Request" %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+<%
+  prefers_approve = @preferred_decision != "reject"
+  heading = case @preferred_decision
+            when "approve" then "Approve partner request?"
+            when "reject"  then "Reject partner request?"
+            else "Review partner request"
+            end
+%>
+
+<div class="network-request-review-page">
+  <div class="network-request-review-card <%= @preferred_decision == 'reject' ? 'network-request-review-card--danger' : 'network-request-review-card--primary' %>">
+    <div class="network-request-eyebrow">Partner Connection Request</div>
+    <h1 class="network-request-title"><%= heading %></h1>
+    <p class="network-request-subtitle">
+      <strong><%= @requester_name %></strong> requested to add <strong><%= @company&.name %></strong> as a partner on Tax Form Hub.
+    </p>
+
+    <div class="network-request-summary mb-4">
+      <div class="network-request-summary-row">
+        <span class="text-muted">Requesting partner</span>
+        <strong class="text-break"><%= @requester_name %></strong>
+      </div>
+      <% if @requester_company&.industry.present? %>
+        <div class="network-request-summary-row">
+          <span class="text-muted">Industry</span>
+          <span><%= @requester_company.industry %></span>
+        </div>
+      <% end %>
+      <div class="network-request-summary-row">
+        <span class="text-muted">Requested by</span>
+        <span class="text-break"><%= @network.user&.email %></span>
+      </div>
+      <div class="network-request-summary-row">
+        <span class="text-muted">Target company</span>
+        <strong class="text-break"><%= @company&.name %></strong>
+      </div>
+      <% if @expires_at.present? %>
+        <div class="network-request-summary-row">
+          <span class="text-muted">Request expires</span>
+          <span class="tabular-nums">
+            in <%= distance_of_time_in_words(Time.current, @expires_at) %> (<%= @expires_at.in_time_zone.strftime("%b %d, %Y at %I:%M %p %Z") %>)
+          </span>
+        </div>
+      <% end %>
+    </div>
+
+    <p class="network-request-note mb-4">
+      Approving connects both companies so you can exchange invoices, quotes, and Form 2307 submissions. Rejecting declines the request without sharing your company profile.
+    </p>
+
+    <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+      <%= button_to respond_network_request_path,
+            method: :post,
+            params: { token: @token, decision: "reject" },
+            id: "confirm_reject_partner_btn",
+            class: "btn btn-sm #{prefers_approve ? 'network-request-reject-outline-btn' : 'network-request-reject-solid-btn'} px-3",
+            form: { class: "m-0", data: { turbo: false } } do %>
+        <%= @preferred_decision == "reject" ? "Confirm Rejection" : "Reject Request" %>
+      <% end %>
+
+      <%= button_to respond_network_request_path,
+            method: :post,
+            params: { token: @token, decision: "approve" },
+            id: "confirm_approve_partner_btn",
+            class: "btn btn-sm #{prefers_approve ? 'network-request-approve-solid-btn' : 'network-request-approve-outline-btn'} px-3",
+            form: { class: "m-0", data: { turbo: false } } do %>
+        <%= @preferred_decision == "approve" ? "Confirm Approval" : "Approve Request" %>
+      <% end %>
+    </div>
+  </div>
+</div>

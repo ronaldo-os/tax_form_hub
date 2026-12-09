@@ -96,6 +96,12 @@ class Notification < ApplicationRecord
       { icon: "fa-solid fa-clipboard-check", color: "text-success", bg: "bg-success-subtle" }
     when "tax_status_updated"
       { icon: "fa-solid fa-bell", color: "text-info", bg: "bg-info-subtle" }
+    when "network_request_received"
+      { icon: "fa-solid fa-user-plus", color: "text-primary", bg: "bg-primary-subtle" }
+    when "network_request_approved"
+      { icon: "fa-solid fa-handshake", color: "text-success", bg: "bg-success-subtle" }
+    when "network_request_rejected"
+      { icon: "fa-solid fa-circle-xmark", color: "text-danger", bg: "bg-danger-subtle" }
     else
       if category == "taxes"
         { icon: "fa-solid fa-file-invoice-dollar", color: "text-success", bg: "bg-success-subtle" }
