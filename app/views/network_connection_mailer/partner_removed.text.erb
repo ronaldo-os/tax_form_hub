@@ -1,0 +1,15 @@
+<%
+  removed_at_label = email_expiration_timestamp(@removed_at)
+%>
+REMOVED FROM PARTNER NETWORK
+
+<%= @remover_name %> removed <%= @company_name %> from their connected network on Tax Form Hub.
+Both accounts have been disconnected.
+
+Removed By: <%= @remover_name %>
+Your Company: <%= @company_name %>
+Status: Removed from partner network
+Updated At: <%= removed_at_label %>
+
+View My Network:
+<%= @networks_url %>

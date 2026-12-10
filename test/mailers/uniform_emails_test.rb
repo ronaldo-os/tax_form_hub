@@ -311,5 +311,22 @@ class UniformEmailsTest < ActionMailer::TestCase
       expected_category: "Network Request",
       expected_text: "Partner request declined"
     )
+
+    @recipient_company.update!(email_address: "billing@partner-client.example")
+    removed_mail = NetworkConnectionMailer.partner_removed(
+      company: @recipient_company,
+      remover: @sender,
+      url_options: { protocol: "https", host: "evil-phisher.attacker.test" }
+    )
+    assert_uniform_email_design(
+      removed_mail,
+      expected_category: "Network Update",
+      expected_text: "Removed from partner network"
+    )
+    assert_equal [@recipient.email, "billing@partner-client.example"].sort, removed_mail.to.sort
+    refute_includes removed_mail.html_part.decoded, "evil-phisher.attacker.test"
+    assert_includes removed_mail.html_part.decoded, "http://www.example.com/networks"
+    assert_includes removed_mail.html_part.decoded, @sender_company.name
+    assert_includes removed_mail.html_part.decoded, @recipient_company.name
   end
 end

@@ -115,4 +115,46 @@ class Network < ApplicationRecord
       true
     end
   end
+
+  # Destroys this network record and, when removing an approved connection,
+  # disconnects any reciprocal approved/pending network link(s) held by the
+  # partner company's owner to the removing user's companies.
+  # Returns an array of removed reciprocal snapshots for symmetric Undo restoration.
+  def disconnect_mutually!
+    removed_reciprocals = []
+
+    ActiveRecord::Base.transaction do
+      was_approved = approved?
+      partner_owner = company&.user
+      remover_user = user
+      remover_company_ids = (remover_user.company_ids + [remover_user.company_id]).compact.uniq
+
+      destroy!
+
+      if was_approved && partner_owner.present? && partner_owner.id != remover_user.id && remover_company_ids.any?
+        still_connected_to_owner = remover_user.approved_networks
+                                               .joins(:company)
+                                               .where(companies: { user_id: partner_owner.id })
+                                               .exists?
+
+        unless still_connected_to_owner
+          reciprocals = partner_owner.networks
+                                     .where(company_id: remover_company_ids, status: %w[approved pending])
+                                     .lock
+                                     .to_a
+
+          reciprocals.each do |rec|
+            removed_reciprocals << {
+              "user_id" => rec.user_id,
+              "company_id" => rec.company_id,
+              "previous_status" => rec.status
+            }
+            rec.destroy!
+          end
+        end
+      end
+    end
+
+    removed_reciprocals
+  end
 end

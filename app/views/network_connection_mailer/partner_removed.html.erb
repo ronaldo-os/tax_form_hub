@@ -1,0 +1,27 @@
+<%
+  removed_at_label = email_expiration_timestamp(@removed_at)
+  subtitle = "#{@remover_name} removed #{@company_name} from their connected network on Tax Form Hub. Both accounts have been disconnected."
+%>
+<% content_for :email_title, "Removed from Partner Network" %>
+<% content_for :email_category, "Network Update" %>
+<% content_for :email_accent, "warning" %>
+<% content_for :email_preheader, subtitle %>
+
+<%= render "shared/mailer/header",
+      title: "Removed from partner network",
+      subtitle: subtitle,
+      status_label: "Disconnected",
+      status_tone: :warning %>
+
+<%= render "shared/mailer/details_table", rows: [
+      { label: "Removed By", value: @remover_name, emphasize: true },
+      { label: "Your Company", value: @company_name, emphasize: true },
+      { label: "Status", value: "Removed from partner network" },
+      { label: "Updated At", value: removed_at_label }
+    ] %>
+
+<%= render "shared/mailer/button",
+      label: "View My Network",
+      url: @networks_url,
+      tone: :primary,
+      show_fallback_url: true %>

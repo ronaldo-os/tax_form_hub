@@ -481,4 +481,95 @@ class NetworksControllerTest < ActionDispatch::IntegrationTest
       NetworkConnectionMailer.partner_request(network, "secret-approval-token").deliver_later
     end
   end
+
+  test "removing a connected company notifies the removed company owner in-app and via email" do
+    remover_company = Company.create!(name: "Remover Holdings", user: @user)
+    @user.update!(company: remover_company)
+    @other_company.update!(email_address: "ops@acme.example")
+    network = @user.networks.create!(company: @other_company, status: "approved")
+    removed_owner = @other_company.user
+
+    assert_difference -> { removed_owner.notifications.where(action: "network_partner_removed").count }, 1 do
+      assert_enqueued_emails 1 do
+        delete network_url(network)
+      end
+    end
+    assert_redirected_to networks_path
+
+    notif = removed_owner.notifications.where(action: "network_partner_removed").last
+    assert_equal "system", notif.category
+    assert_equal @user.id, notif.actor_id
+    assert_equal @other_company, notif.notifiable
+    assert_equal "/networks", notif.target_url
+    assert_equal "Removed from Partner Network", notif.title
+    assert_includes notif.message, "Remover Holdings"
+    assert_includes notif.message, @other_company.name
+    assert_equal "fa-solid fa-user-minus", notif.icon_config[:icon]
+
+    # Canceling a pending partner request should NOT send a removed-from-network notification or email
+    pending_network = @user.networks.create!(company: @other_company, status: "pending")
+    assert_no_difference -> { removed_owner.notifications.where(action: "network_partner_removed").count } do
+      assert_enqueued_emails 0 do
+        delete network_url(pending_network)
+      end
+    end
+    assert_redirected_to networks_path
+    assert_includes flash[:notice], "canceled"
+  end
+
+  test "removing a network disconnects both connected users and undo restores both symmetrically" do
+    my_company = Company.create!(name: "My Primary Corp", user: @user)
+    @user.update!(company: my_company)
+    partner_owner = @other_company.user
+
+    user_network = @user.networks.create!(company: @other_company, status: "approved")
+    partner_network = partner_owner.networks.create!(company: my_company, status: "approved")
+
+    assert_includes @user.connected_companies, @other_company
+    assert_includes partner_owner.connected_companies, my_company
+
+    # Removing from @user's side disconnects BOTH users
+    assert_difference -> { Network.count }, -2 do
+      delete network_url(user_network)
+    end
+    assert_redirected_to networks_path
+    undo_token = flash[:undo_token]
+    assert undo_token.present?
+    refute_includes @user.reload.connected_companies, @other_company
+    refute_includes partner_owner.reload.connected_companies, my_company
+    assert_not Network.exists?(partner_network.id)
+
+    # Partner owner can no longer view my_company profile
+    sign_in partner_owner
+    get company_path(my_company)
+    assert_redirected_to networks_path
+
+    # Undo by @user restores BOTH sides symmetrically
+    sign_in @user
+    assert_difference -> { Network.count }, 2 do
+      post undo_action_path, params: { token: undo_token }
+    end
+    assert_redirected_to networks_path
+    assert_includes @user.reload.connected_companies, @other_company
+    assert_includes partner_owner.reload.connected_companies, my_company
+  end
+
+  test "removing one company of a multi-company owner keeps reciprocal link until last connection is removed" do
+    my_company = Company.create!(name: "My Multi Corp", user: @user)
+    @user.update!(company: my_company)
+    partner_owner = @other_company.user
+    second_partner_company = Company.create!(name: "Acme Subsidiary", user: partner_owner)
+
+    net_one = @user.networks.create!(company: @other_company, status: "approved")
+    net_two = @user.networks.create!(company: second_partner_company, status: "approved")
+    partner_owner.networks.create!(company: my_company, status: "approved")
+
+    # Removing first company leaves second connection active, so partner_owner remains connected
+    delete network_url(net_one)
+    assert_includes partner_owner.reload.connected_companies, my_company
+
+    # Removing last remaining company disconnects partner_owner as well
+    delete network_url(net_two)
+    refute_includes partner_owner.reload.connected_companies, my_company
+  end
 end

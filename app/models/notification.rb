@@ -102,6 +102,8 @@ class Notification < ApplicationRecord
       { icon: "fa-solid fa-handshake", color: "text-success", bg: "bg-success-subtle" }
     when "network_request_rejected"
       { icon: "fa-solid fa-circle-xmark", color: "text-danger", bg: "bg-danger-subtle" }
+    when "network_partner_removed"
+      { icon: "fa-solid fa-user-minus", color: "text-warning", bg: "bg-warning-subtle" }
     else
       if category == "taxes"
         { icon: "fa-solid fa-file-invoice-dollar", color: "text-success", bg: "bg-success-subtle" }

@@ -51,6 +51,33 @@ class NetworkConnectionMailer < ApplicationMailer
     )
   end
 
+  def partner_removed(company:, remover:, removed_at: nil, url_options: nil)
+    @company = company
+    @company_name = company&.name || "your company"
+    @remover = remover
+    remover_company = remover&.company || remover&.companies&.active&.first
+    @remover_name = remover_company&.name.presence || remover&.display_name || remover&.email || "A partner"
+    @removed_at = removed_at.presence || Time.current
+
+    recipients = [company&.user&.email, company&.email_address]
+                   .compact
+                   .map { |addr| addr.to_s.strip.downcase }
+                   .reject(&:blank?)
+                   .uniq
+    return if recipients.empty?
+
+    resolved_options = resolve_safe_url_options(url_options)
+    @networks_url = networks_url(**resolved_options)
+
+    safe_remover = sanitize_subject_fragment(@remover_name, 80)
+    safe_company = sanitize_subject_fragment(@company_name, 80)
+
+    mail(
+      to: recipients,
+      subject: "#{safe_remover} removed #{safe_company} from their network on Tax Form Hub"
+    )
+  end
+
   private
 
   def sanitize_subject_fragment(value, max_length)

@@ -387,9 +387,34 @@ class UndoActionService
       return failure("Cannot add your own company to your network.", return_to: return_to) if own_company_ids.include?(company.id)
 
       restored_status = data["previous_status"].to_s == "pending" ? "pending" : "approved"
-      network = user.networks.find_or_initialize_by(company: company)
-      network.status = restored_status
-      network.save!
+
+      ActiveRecord::Base.transaction do
+        network = user.networks.find_or_initialize_by(company: company)
+        network.status = restored_status
+        network.save!
+
+        # Restore any reciprocal partner links that were disconnected alongside this removal,
+        # strictly validating ownership so only the partner owner <-> user's own companies are restored.
+        partner_owner = company.user
+        if restored_status == "approved" && partner_owner.present? && partner_owner.id != user.id
+          Array(data["reciprocals"]).each do |rec_data|
+            next unless rec_data.is_a?(Hash)
+
+            rec_user_id = rec_data["user_id"].to_i
+            rec_company_id = rec_data["company_id"].to_i
+            next unless rec_user_id == partner_owner.id && own_company_ids.include?(rec_company_id)
+
+            rec_company = Company.active.find_by(id: rec_company_id)
+            next unless rec_company
+
+            rec_status = rec_data["previous_status"].to_s == "pending" ? "pending" : "approved"
+            rec_network = partner_owner.networks.find_or_initialize_by(company: rec_company)
+            rec_network.status = rec_status
+            rec_network.save!
+          end
+        end
+      end
+
       success("Undo complete: #{company.name} restored to your network.", return_to: return_to)
     end
 

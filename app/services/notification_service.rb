@@ -134,6 +134,26 @@ class NotificationService
       )
     end
 
+    def notify_network_partner_removed(company:, remover:)
+      recipient_user = company&.user
+      return unless recipient_user && remover
+      return if company.tombstoned?
+
+      remover_company = remover.company || remover.companies.active.first
+      remover_name = remover_company&.name.presence || remover.display_name || remover.email
+
+      notify(
+        recipient: recipient_user,
+        actor: remover,
+        notifiable: company,
+        category: :system,
+        action: "network_partner_removed",
+        title: "Removed from Partner Network",
+        message: "#{remover_name} removed #{company.name} from their network. Both accounts are now disconnected.",
+        target_url: "/networks"
+      )
+    end
+
     def notify_invoice_sent(invoice, recipient_user, actor = nil)
       return unless recipient_user
 

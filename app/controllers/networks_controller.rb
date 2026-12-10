@@ -207,18 +207,24 @@ class NetworksController < ApplicationController
   end
 
   def destroy
-    @network = current_user.networks.includes(:company).find(params[:id])
+    @network = current_user.networks.includes(company: :user).find(params[:id])
+    company = @network.company
     company_id = @network.company_id
-    company_name = @network.company.name
+    company_name = company.name
     was_pending = @network.pending?
     was_approved = @network.approved?
 
-    @network.destroy
+    removed_reciprocals = @network.disconnect_mutually!
 
     if was_approved
+      dispatch_partner_removed_notifications(company)
       set_undo_flash(
         action: "network_remove",
-        data: { company_id: company_id, previous_status: "approved" },
+        data: {
+          company_id: company_id,
+          previous_status: "approved",
+          reciprocals: removed_reciprocals
+        },
         return_to: networks_path
       )
       redirect_to networks_path, status: :see_other, notice: "#{company_name} removed from your network."
@@ -418,6 +424,21 @@ class NetworksController < ApplicationController
     ).deliver_later
   rescue StandardError => e
     Rails.logger.error "[NetworksController#dispatch_decision_notifications] #{e.class}"
+  end
+
+  def dispatch_partner_removed_notifications(company)
+    return if company.blank? || company.tombstoned? || company.user.blank?
+    return if company.user_id == current_user.id
+
+    NotificationService.notify_network_partner_removed(company: company, remover: current_user)
+    NetworkConnectionMailer.partner_removed(
+      company: company,
+      remover: current_user,
+      removed_at: Time.current,
+      url_options: Security::TrustedUrlOptions.for_mailer(request: request)
+    ).deliver_later
+  rescue StandardError => e
+    Rails.logger.error "[NetworksController#dispatch_partner_removed_notifications] #{e.class}"
   end
 
   def find_companies_by_email(email)
