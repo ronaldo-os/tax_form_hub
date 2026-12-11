@@ -12,11 +12,11 @@
 <%= render "shared/mailer/details_table", rows: [
       { label: "Invoice Number", value: @tax_submission.invoice&.invoice_number, emphasize: true },
       { label: "Submitted By", value: @tax_submission.email },
-      { label: "Details", value: @tax_submission.details.presence || "No additional details" },
-      { label: "Submission Date", value: @tax_submission.created_at&.strftime("%B %d, %Y") }
+      { label: "Notes", value: @tax_submission.details.presence || "None provided" },
+      { label: "Submitted On", value: @tax_submission.created_at&.strftime("%b %d, %Y") }
     ] %>
 
 <%= render "shared/mailer/button",
-      label: "View Dashboard",
+      label: "View Submission",
       url: root_url,
       tone: :primary %>

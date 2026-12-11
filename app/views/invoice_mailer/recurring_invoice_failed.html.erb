@@ -7,10 +7,10 @@
   billing_date = @on_date&.strftime("%b %d, %Y") || Date.current.strftime("%b %d, %Y")
 
   summary_rows = [
-    { label: "Contract / Invoice Number", value: contract_number, emphasize: true },
+    { label: "Contract / Invoice", value: contract_number, emphasize: true },
     { label: "Customer", value: customer_name },
     { label: "Billing Cycle", value: cycle },
-    { label: "Attempted Billing Date", value: billing_date }
+    { label: "Attempted Date", value: billing_date }
   ]
   if @contract.respond_to?(:grand_total)
     currency = @contract.respond_to?(:currency) ? @contract.currency : "PHP"
@@ -24,7 +24,7 @@
 
 <%= render "shared/mailer/header",
       title: "Recurring invoice generation failed",
-      subtitle: "An automated background billing cycle could not be completed for your recurring subscription.",
+      subtitle: "An automated billing run could not generate the next invoice for this subscription.",
       status_label: "Action Required",
       status_tone: :danger %>
 
@@ -36,11 +36,11 @@
 
 <%= render "shared/mailer/details_table", rows: summary_rows %>
 
-<p style="margin:0 0 24px 0;font-size:14px;line-height:22px;color:#475569;">
-  Please review the contract details, verify that line items and customer settings are valid, and retry recurring invoice generation.
-</p>
-
 <%= render "shared/mailer/button",
       label: "View Subscription & Retry",
       url: destination_url,
       tone: :danger %>
+
+<%= render "shared/mailer/note",
+      lead: "Next step:",
+      body: "Review the contract’s line items and customer details, then retry invoice generation from the subscription page." %>

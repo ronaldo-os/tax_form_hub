@@ -3,11 +3,11 @@
 <% content_for :email_category, "Account Security" %>
 <% content_for :email_accent, "warning" %>
 <% content_for :email_preheader, "Your Tax Form Hub account was temporarily locked after multiple failed sign-in attempts." %>
-<% content_for :email_footer_note, "If you did not attempt to sign in, we recommend updating your password immediately after unlocking your account." %>
+<% content_for :email_footer_note, "If you didn’t attempt to sign in, update your password right after unlocking." %>
 
 <%= render "shared/mailer/header",
-      title: "Your account has been locked",
-      subtitle: "For your protection, access to your Tax Form Hub account was temporarily locked following multiple unsuccessful sign-in attempts.",
+      title: "Your account is temporarily locked",
+      subtitle: "We temporarily locked your Tax Form Hub account after multiple failed sign-in attempts. Use the button below to restore access.",
       status_label: "Action Required",
       status_tone: :warning %>
 
@@ -22,9 +22,6 @@
       tone: :primary,
       show_fallback_url: true %>
 
-<div style="margin-top:24px;">
-  <%= render "shared/mailer/callout",
-        title: "Security Recommendation",
-        body: "If you don’t recognize these sign-in attempts, unlock your account and reset your password right away.",
-        tone: :warning %>
-</div>
+<%= render "shared/mailer/note",
+      lead: "Don’t recognize these sign-in attempts?",
+      body: "Unlock your account and change your password right away." %>

@@ -5,9 +5,9 @@
   expires_at_label = email_expiration_timestamp(expires_at)
 
   subtitle = if @company_name.present?
-    "#{@inviter_company_name} invited #{@company_name} to connect on Tax Form Hub for streamlined invoicing and Form 2307 submissions. You have #{valid_for} to accept this invitation."
+    "#{@inviter_company_name} invited #{@company_name} to connect on Tax Form Hub for invoicing and Form 2307 submissions."
   else
-    "#{@inviter_company_name} invited you to connect on Tax Form Hub for streamlined invoicing and Form 2307 submissions. You have #{valid_for} to accept this invitation."
+    "#{@inviter_company_name} invited you to connect on Tax Form Hub for invoicing and Form 2307 submissions."
   end
 
   details_rows = [{ label: "Invited By", value: @inviter_company_name, emphasize: true }]
@@ -19,7 +19,7 @@
 <% content_for :email_category, "Network Invitation" %>
 <% content_for :email_accent, "primary" %>
 <% content_for :email_preheader, "#{@inviter_company_name} invited you to connect on Tax Form Hub. This invite expires in #{valid_for}." %>
-<% content_for :email_footer_note, "Once you register using this link, your company will automatically connect with #{@inviter_company_name}. This invitation expires in #{valid_for} (#{expires_at_label}). If you didn’t expect this invitation, you can safely ignore this email." %>
+<% content_for :email_footer_note, "Once you register using this link, your company connects automatically with #{@inviter_company_name}. Expires in #{valid_for} (#{expires_at_label})." %>
 
 <%= render "shared/mailer/header",
       title: "You’re invited to Tax Form Hub",
@@ -29,7 +29,7 @@
 
 <% if @personal_message.present? %>
   <%= render "shared/mailer/callout",
-        title: "Personal Note from #{@inviter_company_name}",
+        title: "Note from #{@inviter_company_name}",
         body: @personal_message,
         tone: :info %>
 <% end %>
@@ -40,9 +40,6 @@
       tone: :primary,
       show_fallback_url: true %>
 
-<div style="margin-top:24px;">
-  <%= render "shared/mailer/callout",
-        title: "Invitation Expiration",
-        body: "This invitation link is valid for #{valid_for} and expires on #{expires_at_label}. If it expires before you sign up, ask #{@inviter_company_name} to send you a new invitation.",
-        tone: :warning %>
-</div>
+<%= render "shared/mailer/note",
+      lead: "Didn’t expect this?",
+      body: "You can safely ignore this email. This invitation expires on #{expires_at_label}." %>

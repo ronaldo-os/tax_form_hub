@@ -6,8 +6,7 @@
     { label: "Requesting Partner", value: @requester_name, emphasize: true },
     { label: "Requested By", value: @requester&.email },
     { label: "Target Company", value: @company&.name, emphasize: true },
-    { label: "Request Valid For", value: valid_for },
-    { label: "Expires At", value: expires_at_label }
+    { label: "Expires At", value: "#{expires_at_label} (#{valid_for})" }
   ]
   if @requester_company&.industry.present?
     details_rows.insert(1, { label: "Industry", value: @requester_company.industry })
@@ -16,37 +15,37 @@
 <% content_for :email_title, "Partner Connection Request" %>
 <% content_for :email_category, "Network Request" %>
 <% content_for :email_accent, "primary" %>
-<% content_for :email_preheader, "#{@requester_name} requested to connect with #{@company&.name} on Tax Form Hub. Approve or reject within #{valid_for}." %>
+<% content_for :email_preheader, "#{@requester_name} requested to connect with #{@company&.name} on Tax Form Hub." %>
 <% content_for :email_footer_note, "This request expires in #{valid_for} (#{expires_at_label}). Nothing changes until you confirm on the review page." %>
 
 <%= render "shared/mailer/header",
       title: "Partner connection request",
-      subtitle: "#{@requester_name} would like to add #{@company&.name} as a partner on Tax Form Hub so you can exchange invoices, quotes, and Form 2307 submissions.",
+      subtitle: "#{@requester_name} would like to connect with #{@company&.name} on Tax Form Hub to exchange invoices, quotes, and Form 2307 documents.",
       status_label: "Approval Needed",
       status_tone: :primary %>
 
 <%= render "shared/mailer/details_table", rows: details_rows %>
 
-<!-- Approve & Reject Action Buttons -->
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin-top:24px;margin-bottom:24px;">
+<!-- Approve & Reject Actions -->
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:4px 0 0 0;">
   <tr>
-    <td align="left" style="padding-bottom:14px;">
+    <td align="left" style="padding:2px 0;">
       <table role="presentation" cellpadding="0" cellspacing="0" border="0">
         <tr>
-          <td align="center" style="border-radius:6px;background-color:#10b981;">
+          <td align="center" style="border-radius:6px;background-color:#059669;">
             <a href="<%= @approve_url %>"
                target="_blank"
                rel="noopener noreferrer"
-               style="display:inline-block;background-color:#10b981;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:6px;font-size:14px;font-weight:600;line-height:20px;">
+               style="display:inline-block;background-color:#059669;color:#ffffff;text-decoration:none;padding:11px 20px;border-radius:6px;font-size:14px;font-weight:600;line-height:20px;">
               Approve Request
             </a>
           </td>
-          <td style="width:12px;">&nbsp;</td>
-          <td align="center" style="border-radius:6px;border:1px solid #fca5a5;background-color:#fef2f2;">
+          <td style="width:10px;">&nbsp;</td>
+          <td align="center" style="border-radius:6px;border:1px solid #e5e7eb;background-color:#ffffff;">
             <a href="<%= @reject_url %>"
                target="_blank"
                rel="noopener noreferrer"
-               style="display:inline-block;background-color:#fef2f2;color:#b91c1c;text-decoration:none;padding:11px 22px;border-radius:6px;font-size:14px;font-weight:600;line-height:20px;">
+               style="display:inline-block;background-color:#ffffff;color:#b91c1c;text-decoration:none;padding:10px 20px;border-radius:6px;font-size:14px;font-weight:600;line-height:20px;">
               Reject Request
             </a>
           </td>
@@ -55,17 +54,15 @@
     </td>
   </tr>
   <tr>
-    <td style="font-size:12px;line-height:18px;color:#64748b;">
-      Buttons not working? Copy and paste this review link into your browser:<br>
-      <a href="<%= @review_url %>" style="color:#0284c7;text-decoration:underline;word-break:break-all;"><%= @review_url %></a>
+    <td style="padding-top:16px;font-size:12px;line-height:18px;color:#6b7280;">
+      <p style="margin:0 0 3px 0;">Buttons not working? Copy and paste this review link into your browser:</p>
+      <p style="margin:0;word-break:break-all;">
+        <a href="<%= @review_url %>" style="color:#0284c7;text-decoration:underline;"><%= @review_url %></a>
+      </p>
     </td>
   </tr>
 </table>
 
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border-top:1px solid #e2e8f0;">
-  <tr>
-    <td style="padding-top:16px;font-size:12px;line-height:19px;color:#475569;">
-      <strong style="color:#0f172a;">Don’t recognize this company?</strong> Click <strong>Reject Request</strong> above or ignore this email. They will not be able to view your company profile or add you to their network unless you approve.
-    </td>
-  </tr>
-</table>
+<%= render "shared/mailer/note",
+      lead: "Don’t recognize this company?",
+      body: "Choose Reject Request above or ignore this email. They won’t have access to your company profile unless you approve." %>

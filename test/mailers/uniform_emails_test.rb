@@ -329,4 +329,15 @@ class UniformEmailsTest < ActionMailer::TestCase
     assert_includes removed_mail.html_part.decoded, @sender_company.name
     assert_includes removed_mail.html_part.decoded, @recipient_company.name
   end
+
+  test "minimalist email layout reserves the crimson top accent bar strictly for danger emails" do
+    routine_html = InvoiceMailer.invoice_sent(@invoice, @recipient).html_part.decoded
+    danger_html = AccountMailer.deletion_verification(@recipient, "tok-123").html_part.decoded
+
+    assert_includes routine_html, "max-width:560px"
+    refute_includes routine_html, "height:3px;line-height:3px;font-size:3px;background-color:"
+
+    assert_includes danger_html, "max-width:560px"
+    assert_includes danger_html, "height:3px;line-height:3px;font-size:3px;background-color:#dc2626;"
+  end
 end

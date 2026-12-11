@@ -1,20 +1,20 @@
 <%
   has_both_docs = @tax_submission.form_2307.attached? && @tax_submission.deposit_slip.attached?
   rows = [
-    { label: "Submission Status", value: "Received", emphasize: true }
+    { label: "Status", value: "Received", emphasize: true }
   ]
   rows << { label: "Submitted From", value: "[#{@sender_source}]" } if has_both_docs
-  rows << { label: "Additional Notes", value: @tax_submission.details.presence || "None provided" }
+  rows << { label: "Notes", value: @tax_submission.details.presence || "None provided" }
 %>
 <% content_for :email_title, "Tax Document Submission Confirmation" %>
 <% content_for :email_category, "Tax Submission" %>
 <% content_for :email_accent, "success" %>
-<% content_for :email_preheader, "We’ve received your tax documents and our team will review them shortly." %>
-<% content_for :email_footer_note, "This confirmation was sent after uploading tax documents on Tax Form Hub. If you believe this was a mistake, please contact support." %>
+<% content_for :email_preheader, "We’ve received your tax documents and will review them shortly." %>
+<% content_for :email_footer_note, "Sent after uploading tax documents on Tax Form Hub. Contact support if you believe this was sent in error." %>
 
 <%= render "shared/mailer/header",
-      title: "Thank you for your submission",
-      subtitle: "We’ve received your tax documents and our team will review them shortly.",
+      title: "Tax documents received",
+      subtitle: "We’ve received your uploaded tax documents and our team will review them shortly.",
       status_label: "Received",
       status_tone: :success %>
 

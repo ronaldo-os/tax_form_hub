@@ -1,12 +1,21 @@
 <%# locals: (title: nil, body:, tone: :neutral, monospace: false) %>
-<% palette = email_callout_palette(tone) %>
-<% font_family = monospace ? "ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" : "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif" %>
-<% paragraphs = body.to_s.strip.split(/\r?\n\s*\r?\n/) %>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background-color:<%= palette[:bg] %>;border:1px solid <%= palette[:border] %>;border-left:4px solid <%= palette[:accent] %>;border-radius:8px;margin-bottom:24px;">
+<%
+  palette = email_callout_palette(tone)
+  is_boxed = palette[:border].present?
+  font_family = monospace ? "ui-monospace,SFMono-Regular,Menlo,Monaco,Consolas,monospace" : "-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,Helvetica,Arial,sans-serif"
+  paragraphs = body.to_s.strip.split(/\r?\n\s*\r?\n/)
+  container_style = if is_boxed
+                      "background-color:#{palette[:bg]};border:1px solid #{palette[:border]};border-left:3px solid #{palette[:accent]};border-radius:6px;margin-bottom:22px;border-collapse:separate;"
+                    else
+                      "border-left:2px solid #{palette[:accent]};margin-bottom:22px;"
+                    end
+  cell_padding = is_boxed ? "13px 16px" : "2px 0 2px 14px"
+%>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="<%= container_style %>">
   <tr>
-    <td style="padding:14px 18px;">
+    <td style="padding:<%= cell_padding %>;">
       <% if title.present? %>
-        <p style="margin:0 0 6px 0;font-size:11px;font-weight:700;letter-spacing:0.05em;text-transform:uppercase;color:<%= palette[:title] %>;">
+        <p style="margin:0 0 4px 0;font-size:12px;font-weight:600;color:<%= palette[:title] %>;line-height:1.4;">
           <%= title %>
         </p>
       <% end %>

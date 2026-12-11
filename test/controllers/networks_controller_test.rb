@@ -348,9 +348,10 @@ class NetworksControllerTest < ActionDispatch::IntegrationTest
     assert_select ".network-empty-search-popover", count: 0
   end
 
-  test "email approval link is read-only on GET and approves mutually on POST with single-use token" do
+  test "email approval link prompts unauthenticated user to log in first, then proceeds to confirmation page and approves mutually" do
     requester_company = Company.create!(name: "Requester Solutions", user: @user)
     @user.update!(company: requester_company)
+    partner_owner = @other_company.user
     ActionMailer::Base.deliveries.clear
 
     post networks_url, params: { company_id: @other_company.id }
@@ -359,50 +360,86 @@ class NetworksControllerTest < ActionDispatch::IntegrationTest
     raw_token = sent_mail.text_part.decoded[/review\?[^&\s]*token=([^\s&]+)/, 1]
     assert raw_token.present?
 
-    # Signed-out recipient clicks Approve link in Gmail -> read-only standalone review page (no state change on GET)
+    # 1. Signed-out recipient clicks Approve link -> redirected to Log In (NOT Sign Up) with stored return location
     sign_out @user
     get review_network_request_url(token: raw_token, decision: "approve")
+    assert_redirected_to new_user_session_path
+    assert_includes flash[:notice], "Please sign in"
+    assert_equal "same-origin", response.headers["Referrer-Policy"]
+    assert network.reload.pending?, "Unauthenticated GET must never mutate approval state"
+
+    # Login page shows contextual partner-request notice
+    follow_redirect!
     assert_response :success
-    assert_select ".app-sidebar", count: 0
+    assert_select "#partner_request_login_notice"
+
+    # Unauthenticated POST cannot bypass login
+    post respond_network_request_url, params: { token: raw_token, decision: "approve" }
+    assert_redirected_to new_user_session_path
+    assert network.reload.pending?
+
+    # 2. Signing in as target company owner redirects straight back to the confirmation page
+    post user_session_url, params: {
+      user: { email: partner_owner.email, password: "Password123!@#Secure" }
+    }
+    expected_review_path = review_network_request_path(token: raw_token, decision: "approve")
+    assert_redirected_to expected_review_path
+
+    # 3. Confirmation page renders read-only with safe same-origin Referrer-Policy (prevents Chrome Origin: null 422)
+    follow_redirect!
+    assert_response :success
+    assert_equal "same-origin", response.headers["Referrer-Policy"]
+    assert_equal "no-store", response.headers["Cache-Control"]
     assert_select "#confirm_approve_partner_btn"
     assert_select "#confirm_reject_partner_btn"
     assert network.reload.pending?, "GET must never mutate approval state"
 
-    # Confirm approval via POST -> approves mutually, invalidates token, notifies requester
+    # 4. Confirm approval via POST -> approves mutually, invalidates token, notifies requester, redirects to /networks
     assert_enqueued_emails 1 do
       post respond_network_request_url, params: { token: raw_token, decision: "approve" }
     end
-    assert_response :success
-    assert_includes response.body, "Partner request approved"
+    assert_redirected_to networks_path
+    assert_includes flash[:notice], "Approved partner request"
 
     assert network.reload.approved?
     assert_nil network.approval_token_digest
     assert_includes @user.reload.connected_companies, @other_company
-    assert_includes @other_company.user.reload.connected_companies, requester_company
+    assert_includes partner_owner.reload.connected_companies, requester_company
 
-    # Replaying the token fails cleanly
+    # 5. Replaying the token fails cleanly
     post respond_network_request_url, params: { token: raw_token, decision: "approve" }
     assert_response :unprocessable_entity
     assert_includes response.body, "unavailable"
   end
 
-  test "email rejection link declines request on POST and allows re-requesting later" do
+  test "email rejection link prompts login first, declines request on POST, and allows re-requesting later" do
+    partner_owner = @other_company.user
     ActionMailer::Base.deliveries.clear
     post networks_url, params: { company_id: @other_company.id }
     network = @user.networks.find_by!(company: @other_company)
     sent_mail = ActionMailer::Base.deliveries.last
     raw_token = sent_mail.text_part.decoded[/review\?[^&\s]*token=([^\s&]+)/, 1]
 
+    # Signed-out click redirects to login first
     sign_out @user
     get review_network_request_url(token: raw_token, decision: "reject")
-    assert_response :success
+    assert_redirected_to new_user_session_path
     assert network.reload.pending?
+
+    # Log in as company owner -> proceeds directly to confirmation page
+    post user_session_url, params: {
+      user: { email: partner_owner.email, password: "Password123!@#Secure" }
+    }
+    assert_redirected_to review_network_request_path(token: raw_token, decision: "reject")
+    follow_redirect!
+    assert_response :success
+    assert_equal "same-origin", response.headers["Referrer-Policy"]
 
     assert_enqueued_emails 1 do
       post respond_network_request_url, params: { token: raw_token, decision: "reject" }
     end
-    assert_response :success
-    assert_includes response.body, "Partner request declined"
+    assert_redirected_to networks_path
+    assert_includes flash[:notice], "Declined partner request"
 
     assert network.reload.rejected?
     assert_nil network.approval_token_digest

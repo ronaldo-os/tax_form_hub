@@ -3,28 +3,36 @@
 module MailerHelper
   EMAIL_ACCENTS = {
     primary: {
-      bar: "#00aeff",
-      badge_bg: "#e0f2fe",
-      badge_border: "#bae6fd",
+      bar: nil,
+      dot: "#0284c7",
+      label_text: "#0369a1",
+      badge_bg: "#f0f9ff",
+      badge_border: "#e0f2fe",
       badge_text: "#0369a1",
-      button_bg: "#00aeff"
+      button_bg: "#0284c7"
     },
     success: {
-      bar: "#10b981",
+      bar: nil,
+      dot: "#059669",
+      label_text: "#047857",
       badge_bg: "#ecfdf5",
-      badge_border: "#a7f3d0",
+      badge_border: "#d1fae5",
       badge_text: "#047857",
-      button_bg: "#00aeff"
+      button_bg: "#059669"
     },
     warning: {
-      bar: "#f59e0b",
+      bar: nil,
+      dot: "#d97706",
+      label_text: "#b45309",
       badge_bg: "#fffbeb",
-      badge_border: "#fde68a",
+      badge_border: "#fef3c7",
       badge_text: "#b45309",
-      button_bg: "#00aeff"
+      button_bg: "#0284c7"
     },
     danger: {
       bar: "#dc2626",
+      dot: "#dc2626",
+      label_text: "#b91c1c",
       badge_bg: "#fef2f2",
       badge_border: "#fecaca",
       badge_text: "#b91c1c",
@@ -34,32 +42,32 @@ module MailerHelper
 
   CALLOUT_TONES = {
     neutral: {
-      bg: "#f8fafc",
-      border: "#cbd5e1",
-      accent: "#64748b",
-      title: "#334155",
-      text: "#334155"
+      bg: "#ffffff",
+      border: nil,
+      accent: "#cbd5e1",
+      title: "#4b5563",
+      text: "#4b5563"
     },
     info: {
-      bg: "#f0f9ff",
-      border: "#bae6fd",
-      accent: "#00aeff",
-      title: "#0369a1",
-      text: "#0c4a6e"
+      bg: "#ffffff",
+      border: nil,
+      accent: "#94a3b8",
+      title: "#374151",
+      text: "#4b5563"
     },
     warning: {
-      bg: "#fffbeb",
-      border: "#fde68a",
-      accent: "#f59e0b",
+      bg: "#ffffff",
+      border: nil,
+      accent: "#d97706",
       title: "#92400e",
-      text: "#78350f"
+      text: "#4b5563"
     },
     danger: {
       bg: "#fef2f2",
       border: "#fecaca",
       accent: "#dc2626",
       title: "#991b1b",
-      text: "#b91c1c"
+      text: "#991b1b"
     }
   }.freeze
 
