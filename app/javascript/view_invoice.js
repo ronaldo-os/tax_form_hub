@@ -2,6 +2,7 @@ import { hideSkeleton, setupSkeletonSafetyFallback } from './skeleton_loader';
 
 function initViewInvoicePage() {
     hideSkeleton('invoice_show_skeleton', 'invoice_show_content');
+    initInvoiceConversation();
 }
 
 document.addEventListener('turbo:load', initViewInvoicePage);
@@ -261,3 +262,357 @@ $(document).on('click', '.fill-full-balance-btn', function (e) {
         $(targetSelector).val(balance).trigger('change');
     }
 });
+
+function scrollConversationToBottom(threadEl) {
+    if (!threadEl) return;
+    threadEl.scrollTop = threadEl.scrollHeight;
+}
+
+function syncConversationGrouping(threadEl) {
+    if (!threadEl) return;
+    const items = Array.from(threadEl.querySelectorAll('.invoice-message-item'));
+    items.forEach((item, idx) => {
+        const currKey = item.getAttribute('data-author-key') || (item.classList.contains('is-own') ? 'own' : 'other');
+        const prevItem = idx > 0 ? items[idx - 1] : null;
+        const nextItem = idx < items.length - 1 ? items[idx + 1] : null;
+        const prevKey = prevItem ? (prevItem.getAttribute('data-author-key') || (prevItem.classList.contains('is-own') ? 'own' : 'other')) : null;
+        const nextKey = nextItem ? (nextItem.getAttribute('data-author-key') || (nextItem.classList.contains('is-own') ? 'own' : 'other')) : null;
+
+        item.classList.toggle('is-group-first', currKey !== prevKey);
+        item.classList.toggle('is-group-last', currKey !== nextKey);
+    });
+}
+
+function buildInvoiceMessageElement(msg) {
+    const isOwn = Boolean(msg.is_own);
+    const companyName = (msg.author_company_name || '').trim();
+    const authorName = (msg.author_name || '').trim();
+    const primaryLabel = companyName || authorName || 'User';
+
+    const article = document.createElement('article');
+    article.className = 'invoice-message-item ' + (isOwn ? 'is-own' : 'is-counterparty') + ' is-group-last';
+    article.id = 'invoice_message_' + msg.id;
+    article.setAttribute('data-message-id', String(msg.id));
+    article.setAttribute('data-sender-role', msg.sender_role || 'sender');
+    article.setAttribute('data-author-key', (isOwn ? 'own:' : 'other:') + primaryLabel);
+
+    if (!isOwn) {
+        const avatarSlot = document.createElement('div');
+        avatarSlot.className = 'invoice-message-avatar-slot';
+        avatarSlot.setAttribute('aria-hidden', 'true');
+
+        const avatar = document.createElement('div');
+        avatar.className = 'invoice-message-avatar';
+        avatar.textContent = msg.author_initials || '?';
+
+        avatarSlot.appendChild(avatar);
+        article.appendChild(avatarSlot);
+    }
+
+    const stack = document.createElement('div');
+    stack.className = 'invoice-message-stack';
+
+    if (!isOwn) {
+        const authorSpan = document.createElement('span');
+        authorSpan.className = 'invoice-message-author';
+        authorSpan.textContent = primaryLabel;
+        stack.appendChild(authorSpan);
+    }
+
+    const bubble = document.createElement('div');
+    bubble.className = 'invoice-message-bubble';
+    if (msg.created_at_display) {
+        bubble.setAttribute('title', msg.created_at_display);
+    }
+
+    const bodyEl = document.createElement('div');
+    bodyEl.className = 'invoice-message-body';
+    bodyEl.textContent = msg.body || '';
+    bubble.appendChild(bodyEl);
+
+    const timeEl = document.createElement('time');
+    timeEl.className = 'invoice-message-time';
+    if (msg.created_at_iso) {
+        timeEl.setAttribute('datetime', msg.created_at_iso);
+    }
+    timeEl.textContent = msg.created_at_short || msg.created_at_display || '';
+
+    stack.appendChild(bubble);
+    stack.appendChild(timeEl);
+    article.appendChild(stack);
+
+    return article;
+}
+
+function syncConversationCountBadges(count) {
+    const safeCount = Math.max(0, Number(count) || 0);
+    const countBadge = document.getElementById('invoice_conversation_count');
+    if (countBadge) {
+        countBadge.textContent = String(safeCount);
+    }
+    const triggerBadge = document.getElementById('invoice_conversation_btn_badge');
+    if (triggerBadge) {
+        triggerBadge.textContent = String(safeCount);
+        triggerBadge.classList.toggle('d-none', safeCount === 0);
+    }
+}
+
+function initInvoiceConversation() {
+    const section = document.getElementById('invoice_conversation_section');
+    if (!section) return;
+
+    const backdrop = document.getElementById('invoice_conversation_backdrop');
+    const openBtn = document.getElementById('open_invoice_conversation_btn');
+    const closeBtn = document.getElementById('close_invoice_conversation_btn');
+    const thread = document.getElementById('invoice_messages_list');
+    const textarea = document.getElementById('invoice_message_body');
+
+    function isDrawerOpen() {
+        return section.classList.contains('is-open');
+    }
+
+    function openConversationDrawer(focusInput = true) {
+        section.classList.add('is-open');
+        section.setAttribute('aria-hidden', 'false');
+        if (backdrop) {
+            backdrop.classList.add('is-open');
+        }
+        if (openBtn) {
+            openBtn.setAttribute('aria-expanded', 'true');
+        }
+        if (thread) {
+            scrollConversationToBottom(thread);
+        }
+        if (focusInput) {
+            window.setTimeout(() => {
+                if (textarea && !textarea.disabled) {
+                    textarea.focus();
+                } else {
+                    section.focus();
+                }
+            }, 60);
+        }
+    }
+
+    function closeConversationDrawer(restoreFocus = false) {
+        section.classList.remove('is-open');
+        section.setAttribute('aria-hidden', 'true');
+        if (backdrop) {
+            backdrop.classList.remove('is-open');
+        }
+        if (openBtn) {
+            openBtn.setAttribute('aria-expanded', 'false');
+            if (restoreFocus) {
+                openBtn.focus();
+            }
+        }
+    }
+
+    if (section.dataset.drawerBound !== 'true') {
+        section.dataset.drawerBound = 'true';
+
+        if (openBtn) {
+            openBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                if (isDrawerOpen()) {
+                    closeConversationDrawer(false);
+                } else {
+                    openConversationDrawer(true);
+                }
+            });
+        }
+
+        if (closeBtn) {
+            closeBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                closeConversationDrawer(true);
+            });
+        }
+
+        if (backdrop) {
+            backdrop.addEventListener('click', () => {
+                closeConversationDrawer(false);
+            });
+        }
+
+        document.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape' && document.body.contains(section) && isDrawerOpen()) {
+                e.preventDefault();
+                closeConversationDrawer(true);
+            }
+        });
+
+        document.addEventListener('turbo:before-cache', () => {
+            closeConversationDrawer(false);
+        }, { once: true });
+
+        // Auto-open when arriving via notification deep-link (#invoice_conversation_section)
+        const params = new URLSearchParams(window.location.search);
+        if (window.location.hash === '#invoice_conversation_section' || params.get('open_conversation') === 'true') {
+            openConversationDrawer(true);
+        }
+    }
+
+    if (thread && !thread.dataset.scrollInitialized) {
+        thread.dataset.scrollInitialized = 'true';
+        const initialItems = thread.querySelectorAll('.invoice-message-item');
+        if (initialItems.length > 0) {
+            syncConversationGrouping(thread);
+            scrollConversationToBottom(thread);
+        }
+
+        const observer = new MutationObserver((mutations) => {
+            const addedMessage = mutations.some((m) =>
+                Array.from(m.addedNodes).some(
+                    (node) => node.nodeType === 1 && node.classList.contains('invoice-message-item')
+                )
+            );
+            if (addedMessage) {
+                const emptyEl = document.getElementById('invoice_conversation_empty');
+                if (emptyEl) emptyEl.remove();
+                syncConversationGrouping(thread);
+                syncConversationCountBadges(thread.querySelectorAll('.invoice-message-item').length);
+                scrollConversationToBottom(thread);
+            }
+        });
+        observer.observe(thread, { childList: true });
+    }
+
+    const form = document.getElementById('invoice_message_form');
+    if (!form || form.dataset.conversationBound === 'true') return;
+    form.dataset.conversationBound = 'true';
+
+    const charCount = document.getElementById('invoice_message_char_count');
+    const errorBox = document.getElementById('invoice_message_error');
+    const submitBtn = document.getElementById('invoice_message_submit_btn');
+    if (!textarea || !submitBtn) return;
+
+    const maxLen = parseInt((charCount && charCount.dataset.maxLength) || textarea.getAttribute('maxlength') || '2000', 10);
+    let isSubmitting = false;
+
+    function autoResizeTextarea() {
+        textarea.style.height = 'auto';
+        const nextHeight = Math.min(Math.max(textarea.scrollHeight, 36), 120);
+        textarea.style.height = nextHeight + 'px';
+    }
+
+    function showError(msg) {
+        if (!errorBox) return;
+        if (msg) {
+            errorBox.textContent = msg;
+            errorBox.classList.remove('d-none');
+            textarea.classList.add('is-invalid');
+        } else {
+            errorBox.textContent = '';
+            errorBox.classList.add('d-none');
+            textarea.classList.remove('is-invalid');
+        }
+    }
+
+    function syncComposerState() {
+        const len = textarea.value.length;
+        const trimmedLen = textarea.value.trim().length;
+        if (charCount) {
+            const nearLimit = len >= Math.floor(maxLen * 0.9);
+            charCount.textContent = `${len} / ${maxLen}`;
+            charCount.classList.toggle('d-none', !nearLimit);
+            charCount.classList.toggle('is-near-limit', len >= Math.floor(maxLen * 0.95));
+        }
+        submitBtn.disabled = isSubmitting || trimmedLen === 0 || len > maxLen;
+        submitBtn.classList.toggle('is-sending', isSubmitting);
+    }
+
+    textarea.addEventListener('input', () => {
+        if (errorBox && !errorBox.classList.contains('d-none')) {
+            showError('');
+        }
+        autoResizeTextarea();
+        syncComposerState();
+    });
+
+    textarea.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) {
+            e.preventDefault();
+            if (!submitBtn.disabled) {
+                form.requestSubmit ? form.requestSubmit() : form.dispatchEvent(new Event('submit', { cancelable: true }));
+            }
+        }
+    });
+
+    form.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        if (isSubmitting) return;
+
+        const trimmed = textarea.value.trim();
+        if (!trimmed) {
+            showError('Message cannot be blank.');
+            syncComposerState();
+            return;
+        }
+        if (textarea.value.length > maxLen) {
+            showError(`Message cannot exceed ${maxLen} characters.`);
+            syncComposerState();
+            return;
+        }
+
+        showError('');
+        isSubmitting = true;
+        syncComposerState();
+
+        const csrfInput = form.querySelector('input[name="authenticity_token"]');
+        const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+        const csrfToken = (csrfInput && csrfInput.value) || (csrfMeta && csrfMeta.getAttribute('content')) || '';
+
+        const formData = new FormData(form);
+
+        try {
+            const response = await fetch(form.action, {
+                method: 'POST',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-CSRF-Token': csrfToken,
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                body: formData,
+                credentials: 'same-origin'
+            });
+
+            const payload = await response.json().catch(() => ({}));
+
+            if (!response.ok || !payload.ok) {
+                showError(payload.error || 'Unable to send message. Please try again.');
+                return;
+            }
+
+            if (payload.message && thread) {
+                const emptyEl = document.getElementById('invoice_conversation_empty');
+                if (emptyEl) emptyEl.remove();
+
+                const existing = document.getElementById('invoice_message_' + payload.message.id);
+                if (!existing) {
+                    thread.appendChild(buildInvoiceMessageElement(payload.message));
+                }
+                syncConversationGrouping(thread);
+                scrollConversationToBottom(thread);
+            }
+
+            if (typeof payload.count === 'number') {
+                syncConversationCountBadges(payload.count);
+            } else if (thread) {
+                syncConversationCountBadges(thread.querySelectorAll('.invoice-message-item').length);
+            }
+
+            textarea.value = '';
+            autoResizeTextarea();
+            textarea.focus();
+        } catch (_err) {
+            showError('Network error while sending message. Please try again.');
+        } finally {
+            isSubmitting = false;
+            syncComposerState();
+        }
+    });
+
+    autoResizeTextarea();
+    syncComposerState();
+}

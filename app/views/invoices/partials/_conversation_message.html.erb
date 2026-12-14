@@ -1,0 +1,34 @@
+<%
+  is_own = viewer.present? && message.user_id.present? && message.user_id == viewer.id
+  primary_label = message.display_company_name.presence || message.display_author_name
+  author_key = "#{is_own ? 'own' : 'other'}:#{message.user_id || primary_label}"
+  is_group_first = local_assigns.key?(:group_first) ? local_assigns[:group_first] : true
+  is_group_last = local_assigns.key?(:group_last) ? local_assigns[:group_last] : true
+  timestamp = (message.created_at || Time.current).in_time_zone
+  today = Time.current.in_time_zone.to_date
+  short_time = timestamp.to_date == today ? timestamp.strftime("%-I:%M %p") : timestamp.strftime("%b %-d, %-I:%M %p")
+  full_time = timestamp.strftime("%b %-d, %Y · %-I:%M %p")
+%>
+<article class="invoice-message-item <%= is_own ? 'is-own' : 'is-counterparty' %><%= ' is-group-first' if is_group_first %><%= ' is-group-last' if is_group_last %>"
+         id="invoice_message_<%= message.id %>"
+         data-message-id="<%= message.id %>"
+         data-sender-role="<%= message.sender_role %>"
+         data-author-key="<%= author_key %>">
+  <% unless is_own %>
+    <div class="invoice-message-avatar-slot" aria-hidden="true">
+      <div class="invoice-message-avatar"><%= message.author_initials %></div>
+    </div>
+  <% end %>
+
+  <div class="invoice-message-stack">
+    <% unless is_own %>
+      <span class="invoice-message-author"><%= primary_label %></span>
+    <% end %>
+
+    <div class="invoice-message-bubble" title="<%= full_time %>">
+      <div class="invoice-message-body"><%= message.body %></div>
+    </div>
+
+    <time class="invoice-message-time" datetime="<%= timestamp.iso8601 %>"><%= short_time %></time>
+  </div>
+</article>

@@ -79,6 +79,7 @@ Rails.application.routes.draw do
       get   :pdf_partial
     end
     resources :payments, only: [:index, :create, :destroy]
+    resources :messages, only: [:create], controller: "invoice_messages"
   end
 
 

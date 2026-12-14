@@ -17,6 +17,7 @@ class Invoice < ApplicationRecord
   has_many :credit_notes, class_name: "Invoice", foreign_key: :credit_note_original_invoice_id
   has_many :tax_submissions
   has_many :payments, dependent: :destroy
+  has_many :invoice_messages, dependent: :destroy
   has_many :activities, as: :trackable, dependent: :destroy
   has_many_attached :attachments
 
@@ -94,6 +95,86 @@ class Invoice < ApplicationRecord
     when "rejected"       then "bg-danger-subtle text-danger"
     when "draft"          then "bg-secondary-subtle text-body"
     else                       "bg-light text-muted"
+    end
+  end
+
+  # Locates the mirrored sale/purchase Invoice record belonging to the counterparty
+  # so both parties view and post to a single shared conversation thread.
+  def counterpart_invoice
+    return nil if invoice_number.blank? || recipient_company_id.blank?
+
+    if sale?
+      sender_company_ids = [sale_from_id, user&.company_id].compact
+      sender_company_ids.concat(Company.where(user_id: user_id).pluck(:id)) if user_id.present?
+      sender_company_ids.uniq!
+      return nil if sender_company_ids.empty?
+
+      Invoice.where(
+        invoice_type: "purchase",
+        invoice_category: invoice_category,
+        invoice_number: invoice_number,
+        recipient_company_id: recipient_company_id,
+        sale_from_id: sender_company_ids
+      ).where.not(id: id).order(id: :desc).first
+    elsif purchase?
+      return nil if sale_from_id.blank?
+
+      sender_company = sale_from || Company.find_by(id: sale_from_id)
+      possible_user_ids = []
+      possible_user_ids << sender_company.user_id if sender_company&.user_id.present?
+      possible_user_ids.concat(User.where(company_id: sale_from_id).pluck(:id))
+      possible_user_ids.uniq!
+
+      scope = Invoice.where(
+        invoice_type: "sale",
+        invoice_category: invoice_category,
+        invoice_number: invoice_number,
+        recipient_company_id: recipient_company_id
+      ).where.not(id: id)
+
+      if possible_user_ids.any?
+        scope.where("sale_from_id = :sfid OR user_id IN (:uids)", sfid: sale_from_id, uids: possible_user_ids).order(id: :desc).first
+      else
+        scope.where(sale_from_id: sale_from_id).order(id: :desc).first
+      end
+    end
+  end
+
+  def conversation_invoice_ids
+    [id, counterpart_invoice&.id].compact.uniq
+  end
+
+  def conversation_messages
+    InvoiceMessage.where(invoice_id: conversation_invoice_ids).includes(:user).chronological
+  end
+
+  def conversation_sender_company
+    if purchase?
+      sale_from || counterpart_invoice&.user&.company
+    else
+      sale_from || user&.company || (user_id.present? ? Company.where(user_id: user_id).first : nil)
+    end
+  end
+
+  def conversation_recipient_company
+    recipient_company
+  end
+
+  def conversation_counterparty_company
+    purchase? ? conversation_sender_company : conversation_recipient_company
+  end
+
+  def conversation_counterparty_user
+    if purchase?
+      conversation_sender_company&.user || counterpart_invoice&.user
+    else
+      conversation_recipient_company&.user || counterpart_invoice&.user
+    end
+  end
+
+  def conversation_locked_reason
+    if conversation_counterparty_company&.tombstoned?
+      "This partner account has been deleted. New messages are disabled."
     end
   end
 

@@ -23,6 +23,7 @@ class User < ApplicationRecord
   has_many :connected_companies, through: :approved_networks, source: :company
   has_many :recommendations, dependent: :destroy
   has_many :invoices
+  has_many :invoice_messages, dependent: :nullify
   has_many :payments, dependent: :destroy
   has_many :tax_submissions, through: :invoices
   has_many :subscriptions, dependent: :destroy

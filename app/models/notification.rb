@@ -45,8 +45,9 @@ class Notification < ApplicationRecord
     return "/notifications" if raw_url.blank?
 
     # Resolve invoice target URLs if recipient doesn't directly own the invoice ID
-    if (match = raw_url.match(%r{\A/invoices/(\d+)\z}))
+    if (match = raw_url.match(%r{\A/invoices/(\d+)(#[A-Za-z0-9_-]+)?\z}))
       inv_id = match[1].to_i
+      fragment = match[2].to_s
       if recipient&.invoices&.exists?(id: inv_id)
         return raw_url
       end
@@ -59,7 +60,7 @@ class Notification < ApplicationRecord
           invoice_number: inv.invoice_number,
           invoice_type: target_type
         ) || recipient.invoices.find_by(invoice_number: inv.invoice_number)
-        return "/invoices/#{counterpart.id}" if counterpart
+        return "/invoices/#{counterpart.id}#{fragment}" if counterpart
       end
     end
 
@@ -86,6 +87,8 @@ class Notification < ApplicationRecord
       { icon: "fa-solid fa-circle-dollar-to-slot", color: "text-success", bg: "bg-success-subtle" }
     when "credit_note_created"
       { icon: "fa-solid fa-receipt", color: "text-warning", bg: "bg-warning-subtle" }
+    when "invoice_message"
+      { icon: "fa-solid fa-comments", color: "text-primary", bg: "bg-primary-subtle" }
     when "recurring_invoice_failed"
       { icon: "fa-solid fa-triangle-exclamation", color: "text-danger", bg: "bg-danger-subtle" }
     when "tax_submitted", "tax_submitted_admin"

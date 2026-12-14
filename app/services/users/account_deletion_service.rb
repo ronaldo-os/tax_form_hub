@@ -243,6 +243,11 @@ module Users
         # decouple user references on any surviving counterparty/retained rows (parameterized SQL).
         cleanup_legacy_credit_notes!(deletable_own_invoice_ids)
 
+        # 3b. Invoice conversation messages: re-home messages from deletable invoices that have
+        # a surviving counterparty invoice so partner threads stay intact, delete purely private
+        # messages on deletable invoices without a counterpart, and anonymize deleted user's PII.
+        preserve_and_anonymize_invoice_messages!(deletable_own_invoice_ids, owned_company_ids)
+
         # 4. Notifications & Activities (scrub PII, preserve counterparty audit timelines)
         Notification.where(actor_id: @user.id).update_all(actor_id: nil)
         Notification.where(recipient_id: @user.id).delete_all
@@ -523,6 +528,45 @@ module Users
           "UPDATE credit_notes SET created_by_user_id = NULL WHERE created_by_user_id = ?",
           @user.id
         ])
+      )
+    end
+
+    def preserve_and_anonymize_invoice_messages!(deletable_own_invoice_ids, owned_company_ids)
+      now = Time.current
+
+      if deletable_own_invoice_ids.any?
+        invoice_ids_with_messages = InvoiceMessage.where(invoice_id: deletable_own_invoice_ids).distinct.pluck(:invoice_id)
+
+        if invoice_ids_with_messages.any?
+          Invoice.where(id: invoice_ids_with_messages).find_each do |inv|
+            counterpart = inv.counterpart_invoice
+            if counterpart.nil? && inv.sale? && owned_company_ids.any? && inv.invoice_number.present? && inv.recipient_company_id.present?
+              counterpart = Invoice.where(
+                invoice_type: "purchase",
+                invoice_category: inv.invoice_category,
+                invoice_number: inv.invoice_number,
+                recipient_company_id: inv.recipient_company_id,
+                sale_from_id: owned_company_ids
+              ).where.not(id: deletable_own_invoice_ids).order(id: :desc).first
+            end
+
+            if counterpart && !deletable_own_invoice_ids.include?(counterpart.id)
+              InvoiceMessage.where(invoice_id: inv.id).update_all(
+                invoice_id: counterpart.id,
+                updated_at: now
+              )
+            end
+          end
+        end
+
+        InvoiceMessage.where(invoice_id: deletable_own_invoice_ids).delete_all
+      end
+
+      InvoiceMessage.where(user_id: @user.id).update_all(
+        user_id: nil,
+        author_name: ANONYMIZED_USER_NAME,
+        author_company_name: "Deleted Company",
+        updated_at: now
       )
     end
 

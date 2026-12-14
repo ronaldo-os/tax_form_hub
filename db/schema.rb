@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_09_074327) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_14_064035) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -113,6 +113,20 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_09_074327) do
     t.index ["invoice_id"], name: "index_credit_notes_on_invoice_id"
     t.index ["user_id", "created_at"], name: "index_credit_notes_on_user_and_created_at"
     t.index ["user_id"], name: "index_credit_notes_on_user_id"
+  end
+
+  create_table "invoice_messages", force: :cascade do |t|
+    t.bigint "invoice_id", null: false
+    t.bigint "user_id"
+    t.string "sender_role", default: "sender", null: false
+    t.string "author_name", null: false
+    t.string "author_company_name"
+    t.text "body", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["invoice_id", "created_at"], name: "index_invoice_messages_on_invoice_id_and_created_at"
+    t.index ["invoice_id"], name: "index_invoice_messages_on_invoice_id"
+    t.index ["user_id"], name: "index_invoice_messages_on_user_id"
   end
 
   create_table "invoices", force: :cascade do |t|
@@ -355,6 +369,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_09_074327) do
   add_foreign_key "credit_notes", "invoices"
   add_foreign_key "credit_notes", "users"
   add_foreign_key "credit_notes", "users", column: "created_by_user_id"
+  add_foreign_key "invoice_messages", "invoices", on_delete: :cascade
+  add_foreign_key "invoice_messages", "users", on_delete: :nullify
   add_foreign_key "invoices", "invoices", column: "credit_note_original_invoice_id"
   add_foreign_key "invoices", "locations", column: "remit_to_location_id"
   add_foreign_key "invoices", "locations", column: "ship_from_location_id"

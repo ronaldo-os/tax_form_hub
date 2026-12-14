@@ -30,7 +30,18 @@
       <% end %>
     </div>
 
-    <div class="d-flex gap-2">
+    <div class="d-flex gap-2 flex-wrap">
+      <button type="button"
+              id="open_invoice_conversation_btn"
+              class="btn btn-outline-secondary btn-md d-inline-flex align-items-center gap-1.5"
+              aria-controls="invoice_conversation_section"
+              aria-expanded="false"
+              title="Open Conversation">
+        <i class="fa-regular fa-comment-dots"></i>
+        <span>Messages</span>
+        <span id="invoice_conversation_btn_badge"
+              class="invoice-conversation-trigger-badge<%= ' d-none' if @invoice_messages.blank? %>"><%= @invoice_messages&.size.to_i %></span>
+      </button>
       <button id="download_button" class="btn btn-outline-primary btn-md d-inline-flex align-items-center justify-content-center">
         <i class="fas fa-download"></i>
         <span>PDF</span>
@@ -100,6 +111,8 @@
   <% end %>
 
   <%= render "invoices/partials/invoice_card", invoice: @invoice %>
+
+  <%= render "invoices/partials/conversation", invoice: @invoice, messages: @invoice_messages %>
 
   <%= render "invoices/partials/record_payment_modal", invoice: @invoice if @invoice.invoice_type == "sale" && %w[sent approved partially_paid].include?(@invoice.status) && !@invoice.has_associated_credit_note? %>
 

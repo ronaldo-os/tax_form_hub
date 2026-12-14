@@ -2655,3 +2655,588 @@ table.dataTable tbody tr.row-selected,
 [data-bs-theme="dark"] #line-items tr.line-item-dragging td {
   background-color: rgba(56, 189, 248, 0.12) !important;
 }
+
+/* ==========================================================================
+   Invoice View Left Slide-In Conversation Drawer (Minimalist Messenger UI)
+   ========================================================================== */
+.invoice-conversation-trigger-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.2rem;
+  height: 1.2rem;
+  padding: 0 0.35rem;
+  margin-left: 0.15rem;
+  border-radius: 9999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  background-color: #e4e6eb;
+  color: #1c1e21;
+}
+
+.invoice-conversation-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100018;
+  background-color: rgba(15, 23, 42, 0.22);
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+  transition: opacity 0.24s ease, visibility 0.24s ease;
+}
+
+.invoice-conversation-backdrop.is-open {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.invoice-conversation-drawer {
+  position: fixed;
+  top: 0;
+  left: 0;
+  bottom: 0;
+  z-index: 100020;
+  width: 380px;
+  max-width: 92vw;
+  height: 100vh;
+  height: 100dvh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--card-bg, #ffffff);
+  border-right: 1px solid var(--border-color, #e4e6eb);
+  border-top-right-radius: var(--form-field-radius, 0.5rem);
+  border-bottom-right-radius: var(--form-field-radius, 0.5rem);
+  box-shadow: 8px 0 28px rgba(15, 23, 42, 0.1);
+  transform: translateX(-100%);
+  visibility: hidden;
+  pointer-events: none;
+  transition: transform 0.26s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.26s ease;
+  outline: none;
+}
+
+.invoice-conversation-drawer.is-open {
+  transform: translateX(0);
+  visibility: visible;
+  pointer-events: auto;
+}
+
+.invoice-conversation-header {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--border-color, #ebedf0);
+  background-color: var(--card-bg, #ffffff);
+}
+
+.invoice-conversation-close-btn {
+  flex-shrink: 0;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  background-color: transparent;
+  color: #65676b;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.invoice-conversation-close-btn:hover {
+  background-color: #f0f2f5;
+  color: #050505;
+}
+
+.invoice-conversation-close-btn:focus-visible {
+  outline: 2px solid #0084ff;
+  outline-offset: 1px;
+}
+
+.invoice-conversation-header-peer {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-width: 0;
+}
+
+.invoice-conversation-peer-avatar {
+  flex-shrink: 0;
+  width: 2.125rem;
+  height: 2.125rem;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  background-color: #e4e6eb;
+  color: #1c1e21;
+}
+
+.invoice-conversation-peer-text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.invoice-conversation-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--text-primary, #050505);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.invoice-conversation-subtitle {
+  font-size: 0.75rem;
+  line-height: 1.3;
+  color: #65676b;
+  font-variant-numeric: tabular-nums;
+}
+
+.invoice-conversation-draft-note {
+  color: #65676b;
+}
+
+.invoice-conversation-thread {
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 1rem 1rem 0.875rem;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  background-color: var(--card-bg, #ffffff);
+}
+
+.invoice-conversation-empty {
+  margin: auto 0;
+  padding: 2.25rem 1rem;
+  text-align: center;
+}
+
+.invoice-conversation-empty-copy {
+  font-size: 0.8125rem;
+  color: #65676b;
+}
+
+/* Message rows (Left = Counterparty, Right = Own) */
+.invoice-message-item {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+  max-width: 76%;
+}
+
+.invoice-message-item.is-group-first {
+  margin-top: 0.625rem;
+}
+
+.invoice-message-item:first-child {
+  margin-top: 0;
+}
+
+.invoice-message-item.is-counterparty {
+  align-self: flex-start;
+}
+
+.invoice-message-item.is-own {
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+
+.invoice-message-avatar-slot {
+  flex-shrink: 0;
+  width: 1.75rem;
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.invoice-message-avatar {
+  width: 1.75rem;
+  height: 1.75rem;
+  border-radius: 9999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.65rem;
+  font-weight: 600;
+  background-color: #e4e6eb;
+  color: #1c1e21;
+}
+
+/* Show counterparty avatar only on the last bubble of a consecutive cluster */
+.invoice-message-item.is-counterparty:not(.is-group-last) .invoice-message-avatar {
+  visibility: hidden;
+}
+
+/* Offset avatar vertically when timestamp sits below the last bubble */
+.invoice-message-item.is-counterparty.is-group-last .invoice-message-avatar-slot {
+  padding-bottom: 1.15rem;
+}
+
+.invoice-message-stack {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.invoice-message-item.is-counterparty .invoice-message-stack {
+  align-items: flex-start;
+}
+
+.invoice-message-item.is-own .invoice-message-stack {
+  align-items: flex-end;
+}
+
+/* Show sender name only above the first bubble of a consecutive counterparty cluster */
+.invoice-message-author {
+  display: none;
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: #65676b;
+  margin: 0 0 0.2rem 0.75rem;
+  line-height: 1.2;
+}
+
+.invoice-message-item.is-counterparty.is-group-first .invoice-message-author {
+  display: block;
+}
+
+/* Messenger Bubbles */
+.invoice-message-bubble {
+  padding: 0.5rem 0.8125rem;
+  border-radius: 18px;
+  max-width: 100%;
+  transition: background-color 0.12s ease;
+}
+
+.invoice-message-item.is-counterparty .invoice-message-bubble {
+  background-color: #f0f2f5;
+  color: #050505;
+}
+
+.invoice-message-item.is-own .invoice-message-bubble {
+  background-color: #0084ff;
+  color: #ffffff;
+}
+
+/* Stacked Messenger corner tightening for consecutive bubbles */
+.invoice-message-item.is-counterparty:not(.is-group-last) .invoice-message-bubble {
+  border-bottom-left-radius: 4px;
+}
+
+.invoice-message-item.is-counterparty:not(.is-group-first) .invoice-message-bubble {
+  border-top-left-radius: 4px;
+}
+
+.invoice-message-item.is-own:not(.is-group-last) .invoice-message-bubble {
+  border-bottom-right-radius: 4px;
+}
+
+.invoice-message-item.is-own:not(.is-group-first) .invoice-message-bubble {
+  border-top-right-radius: 4px;
+}
+
+.invoice-message-body {
+  font-size: 0.875rem;
+  line-height: 1.42;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.invoice-message-item.is-counterparty .invoice-message-body {
+  color: #050505;
+}
+
+.invoice-message-item.is-own .invoice-message-body {
+  color: #ffffff;
+}
+
+/* Subtle timestamp shown only under the last bubble of a group */
+.invoice-message-time {
+  display: none;
+  margin-top: 0.2rem;
+  padding: 0 0.35rem;
+  font-size: 0.6875rem;
+  line-height: 1.2;
+  color: #8a8d91;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.invoice-message-item.is-group-last .invoice-message-time {
+  display: block;
+}
+
+/* Messenger-style bottom pill composer */
+.invoice-conversation-composer {
+  flex-shrink: 0;
+  padding: 0.625rem 0.875rem;
+  border-top: 1px solid var(--border-color, #ebedf0);
+  background-color: var(--card-bg, #ffffff);
+}
+
+.invoice-conversation-error {
+  margin-bottom: 0.45rem;
+  padding: 0 0.35rem;
+  font-size: 0.78rem;
+  color: var(--bs-danger, #dc2626);
+}
+
+.invoice-messenger-bar {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.5rem;
+}
+
+.invoice-messenger-input-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.invoice-messenger-input {
+  width: 100%;
+  min-height: 36px;
+  max-height: 120px;
+  padding: 0.48rem 0.875rem;
+  font-size: 0.875rem;
+  line-height: 1.38;
+  color: #050505;
+  background-color: #f0f2f5;
+  border: 1px solid transparent;
+  border-radius: 20px;
+  resize: none;
+  overflow-y: auto;
+  outline: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.invoice-messenger-input::placeholder {
+  color: #65676b;
+}
+
+.invoice-messenger-input:focus {
+  background-color: #ebedf0;
+  border-color: #d0d4d9;
+}
+
+.invoice-messenger-input.is-invalid {
+  border-color: var(--bs-danger, #dc2626);
+}
+
+.invoice-conversation-char-count {
+  align-self: flex-end;
+  margin: 0.2rem 0.5rem 0 0;
+  font-size: 0.6875rem;
+  color: #8a8d91;
+  font-variant-numeric: tabular-nums;
+}
+
+.invoice-conversation-char-count.is-near-limit {
+  color: #b45309;
+  font-weight: 500;
+}
+
+.invoice-messenger-send-btn {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: none;
+  border-radius: 9999px;
+  background-color: transparent;
+  color: #0084ff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, opacity 0.15s ease;
+}
+
+.invoice-messenger-send-btn:hover:not(:disabled) {
+  background-color: rgba(0, 132, 255, 0.09);
+}
+
+.invoice-messenger-send-btn:focus-visible {
+  outline: 2px solid #0084ff;
+  outline-offset: 1px;
+}
+
+.invoice-messenger-send-btn:disabled {
+  color: #bcc0c4;
+  cursor: default;
+}
+
+.invoice-messenger-send-btn.is-sending {
+  opacity: 0.55;
+}
+
+.invoice-conversation-locked {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.45rem;
+  padding: 0.75rem 1rem;
+  border-top: 1px solid var(--border-color, #ebedf0);
+  background-color: #f8f9fa;
+  font-size: 0.78rem;
+  color: #65676b;
+}
+
+/* Dark mode overrides */
+[data-theme="dark"] .invoice-conversation-trigger-badge,
+[data-bs-theme="dark"] .invoice-conversation-trigger-badge {
+  background-color: #30353e;
+  color: #e4e6eb;
+}
+
+[data-theme="dark"] .invoice-conversation-backdrop,
+[data-bs-theme="dark"] .invoice-conversation-backdrop {
+  background-color: rgba(0, 0, 0, 0.48);
+}
+
+[data-theme="dark"] .invoice-conversation-drawer,
+[data-bs-theme="dark"] .invoice-conversation-drawer {
+  background-color: var(--card-bg, #1e2228);
+  border-right-color: var(--border-color, #30363d);
+  box-shadow: 10px 0 32px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="dark"] .invoice-conversation-close-btn,
+[data-bs-theme="dark"] .invoice-conversation-close-btn {
+  color: #9ca3af;
+}
+
+[data-theme="dark"] .invoice-conversation-close-btn:hover,
+[data-bs-theme="dark"] .invoice-conversation-close-btn:hover {
+  background-color: #2c313a;
+  color: #e4e6eb;
+}
+
+[data-theme="dark"] .invoice-conversation-header,
+[data-bs-theme="dark"] .invoice-conversation-header,
+[data-theme="dark"] .invoice-conversation-thread,
+[data-bs-theme="dark"] .invoice-conversation-thread,
+[data-theme="dark"] .invoice-conversation-composer,
+[data-bs-theme="dark"] .invoice-conversation-composer {
+  background-color: var(--card-bg, #1e2228);
+  border-color: var(--border-color, #30363d);
+}
+
+[data-theme="dark"] .invoice-conversation-title,
+[data-bs-theme="dark"] .invoice-conversation-title {
+  color: #e4e6eb;
+}
+
+[data-theme="dark"] .invoice-conversation-subtitle,
+[data-bs-theme="dark"] .invoice-conversation-subtitle,
+[data-theme="dark"] .invoice-conversation-draft-note,
+[data-bs-theme="dark"] .invoice-conversation-draft-note,
+[data-theme="dark"] .invoice-conversation-empty-copy,
+[data-bs-theme="dark"] .invoice-conversation-empty-copy,
+[data-theme="dark"] .invoice-message-author,
+[data-bs-theme="dark"] .invoice-message-author,
+[data-theme="dark"] .invoice-message-time,
+[data-bs-theme="dark"] .invoice-message-time {
+  color: #9ca3af;
+}
+
+[data-theme="dark"] .invoice-conversation-peer-avatar,
+[data-bs-theme="dark"] .invoice-conversation-peer-avatar,
+[data-theme="dark"] .invoice-message-avatar,
+[data-bs-theme="dark"] .invoice-message-avatar {
+  background-color: #30353e;
+  color: #e4e6eb;
+}
+
+[data-theme="dark"] .invoice-message-item.is-counterparty .invoice-message-bubble,
+[data-bs-theme="dark"] .invoice-message-item.is-counterparty .invoice-message-bubble {
+  background-color: #2c313a;
+  color: #e4e6eb;
+}
+
+[data-theme="dark"] .invoice-message-item.is-counterparty .invoice-message-body,
+[data-bs-theme="dark"] .invoice-message-item.is-counterparty .invoice-message-body {
+  color: #e4e6eb;
+}
+
+[data-theme="dark"] .invoice-message-item.is-own .invoice-message-bubble,
+[data-bs-theme="dark"] .invoice-message-item.is-own .invoice-message-bubble {
+  background-color: #0078e8;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .invoice-messenger-input,
+[data-bs-theme="dark"] .invoice-messenger-input {
+  background-color: #2a2f38;
+  color: #e4e6eb;
+  border-color: transparent;
+}
+
+[data-theme="dark"] .invoice-messenger-input::placeholder,
+[data-bs-theme="dark"] .invoice-messenger-input::placeholder {
+  color: #9ca3af;
+}
+
+[data-theme="dark"] .invoice-messenger-input:focus,
+[data-bs-theme="dark"] .invoice-messenger-input:focus {
+  background-color: #303640;
+  border-color: #454d59;
+}
+
+[data-theme="dark"] .invoice-messenger-send-btn,
+[data-bs-theme="dark"] .invoice-messenger-send-btn {
+  color: #2e9aff;
+}
+
+[data-theme="dark"] .invoice-messenger-send-btn:hover:not(:disabled),
+[data-bs-theme="dark"] .invoice-messenger-send-btn:hover:not(:disabled) {
+  background-color: rgba(46, 154, 255, 0.14);
+}
+
+[data-theme="dark"] .invoice-messenger-send-btn:disabled,
+[data-bs-theme="dark"] .invoice-messenger-send-btn:disabled {
+  color: #525965;
+}
+
+[data-theme="dark"] .invoice-conversation-locked,
+[data-bs-theme="dark"] .invoice-conversation-locked {
+  background-color: #181c22;
+  border-color: var(--border-color, #30363d);
+  color: #9ca3af;
+}
+
+[data-theme="dark"] .invoice-conversation-char-count.is-near-limit,
+[data-bs-theme="dark"] .invoice-conversation-char-count.is-near-limit {
+  color: #fbbf24;
+}
+
+@media (max-width: 575.98px) {
+  .invoice-message-item {
+    max-width: 86%;
+  }
+}
+
+@media print {
+  #invoice_conversation_section,
+  #invoice_conversation_backdrop,
+  #open_invoice_conversation_btn {
+    display: none !important;
+  }
+}

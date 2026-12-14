@@ -293,5 +293,32 @@ class NotificationService
         target_url: target_path
       )
     end
+
+    def notify_invoice_message(invoice, invoice_message, actor = nil)
+      return if invoice.blank? || invoice_message.blank?
+      return if invoice.status == "draft"
+
+      counterpart = invoice.counterpart_invoice
+      recipient_user = counterpart&.user || invoice.conversation_counterparty_user
+      return unless recipient_user
+
+      target_invoice = counterpart || resolve_invoice_for_recipient(invoice, recipient_user)
+      return unless target_invoice&.user_id == recipient_user.id
+
+      category_name = invoice.quote? ? "Quotation" : (invoice.credit_note? ? "Credit Note" : "Invoice")
+      sender_label = invoice_message.display_company_name.presence || invoice_message.display_author_name
+      preview = invoice_message.body.to_s.squish.truncate(110)
+
+      notify(
+        recipient: recipient_user,
+        actor: actor || invoice_message.user,
+        notifiable: target_invoice,
+        category: :invoices,
+        action: "invoice_message",
+        title: "New Message on #{category_name} ##{invoice.invoice_number}",
+        message: "#{sender_label}: #{preview}",
+        target_url: "/invoices/#{target_invoice.id}#invoice_conversation_section"
+      )
+    end
   end
 end

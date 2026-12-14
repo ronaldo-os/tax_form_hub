@@ -134,6 +134,7 @@ class InvoicesController < ApplicationController
     @ship_from_location = @invoice.ship_from_location
     @remit_to_location_id = @invoice.remit_to_location
     @tax_representative_location_id = @invoice.tax_representative_location
+    @invoice_messages = @invoice.conversation_messages
 
     respond_to do |format|
       format.html

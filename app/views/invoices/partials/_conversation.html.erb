@@ -1,0 +1,150 @@
+<%
+  messages = Array(local_assigns[:messages] || invoice.conversation_messages)
+  doc_label = if invoice.quote?
+                "quote"
+              elsif invoice.credit_note?
+                "credit note"
+              else
+                "invoice"
+              end
+  counterparty_company = invoice.conversation_counterparty_company
+  counterparty_name = counterparty_company&.name.presence || (invoice.purchase? ? "Sender" : "Recipient")
+  counterparty_words = counterparty_name.to_s.scan(/[[:alnum:]]+/)
+  counterparty_initials = if counterparty_words.size >= 2
+                            "#{counterparty_words[0][0]}#{counterparty_words[1][0]}"
+                          elsif counterparty_words.size == 1
+                            counterparty_words[0][0, 2]
+                          else
+                            "?"
+                          end.upcase
+  locked_reason = invoice.conversation_locked_reason
+
+  author_key_for = lambda do |msg|
+    own = current_user.present? && msg.user_id.present? && msg.user_id == current_user.id
+    label = msg.display_company_name.presence || msg.display_author_name
+    "#{own ? 'own' : 'other'}:#{msg.user_id || label}"
+  end
+%>
+<% if user_signed_in? %>
+  <%= turbo_stream_from invoice, :conversation, current_user %>
+<% end %>
+
+<div class="invoice-conversation-backdrop"
+     id="invoice_conversation_backdrop"
+     aria-hidden="true"></div>
+
+<aside class="invoice-conversation-drawer"
+       id="invoice_conversation_section"
+       role="dialog"
+       aria-modal="false"
+       aria-hidden="true"
+       aria-labelledby="invoice_conversation_heading"
+       tabindex="-1">
+  <div class="invoice-conversation-header">
+    <div class="invoice-conversation-header-peer">
+      <div class="invoice-conversation-peer-avatar" aria-hidden="true"><%= counterparty_initials %></div>
+      <div class="invoice-conversation-peer-text">
+        <h5 id="invoice_conversation_heading" class="invoice-conversation-title mb-0"><%= counterparty_name %></h5>
+        <span class="invoice-conversation-subtitle">
+          Conversation<%= invoice.invoice_number.present? ? " · ##{invoice.invoice_number}" : "" %>
+          <% if invoice.status == "draft" %>
+            <span class="invoice-conversation-draft-note">· Draft (visible once sent)</span>
+          <% end %>
+        </span>
+      </div>
+    </div>
+
+    <div class="d-flex align-items-center gap-1">
+      <span id="invoice_conversation_count" class="visually-hidden"><%= messages.size %></span>
+      <button type="button"
+              id="close_invoice_conversation_btn"
+              class="invoice-conversation-close-btn"
+              aria-label="Close Conversation"
+              title="Close">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M18 6L6 18M6 6L18 18"
+                stroke="currentColor"
+                stroke-width="1.8"
+                stroke-linecap="round"
+                stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <div class="invoice-conversation-thread"
+       id="invoice_messages_list"
+       role="log"
+       aria-live="polite"
+       aria-relevant="additions">
+    <% if messages.empty? %>
+      <div class="invoice-conversation-empty" id="invoice_conversation_empty">
+        <p class="invoice-conversation-empty-copy mb-0">
+          No messages yet. Send a quick note about this <%= doc_label %>.
+        </p>
+      </div>
+    <% else %>
+      <% messages.each_with_index do |message, idx| %>
+        <%
+          curr_key = author_key_for.call(message)
+          prev_key = idx > 0 ? author_key_for.call(messages[idx - 1]) : nil
+          next_key = idx < (messages.size - 1) ? author_key_for.call(messages[idx + 1]) : nil
+        %>
+        <%= render "invoices/partials/conversation_message",
+                   message: message,
+                   viewer: current_user,
+                   group_first: (curr_key != prev_key),
+                   group_last: (curr_key != next_key) %>
+      <% end %>
+    <% end %>
+  </div>
+
+  <% if locked_reason.present? %>
+    <div class="invoice-conversation-locked" id="invoice_conversation_locked" role="status">
+      <i class="fa-solid fa-lock" aria-hidden="true"></i>
+      <span><%= locked_reason %></span>
+    </div>
+  <% else %>
+    <%= form_with url: invoice_messages_path(invoice),
+                  scope: :invoice_message,
+                  method: :post,
+                  local: true,
+                  html: {
+                    id: "invoice_message_form",
+                    class: "invoice-conversation-composer",
+                    data: { turbo: false, ajax_managed: "true" }
+                  } do %>
+      <div id="invoice_message_error" class="invoice-conversation-error d-none" role="alert"></div>
+
+      <div class="invoice-messenger-bar">
+        <label for="invoice_message_body" class="visually-hidden">Message</label>
+        <div class="invoice-messenger-input-wrap">
+          <textarea name="invoice_message[body]"
+                    id="invoice_message_body"
+                    class="invoice-messenger-input"
+                    rows="1"
+                    maxlength="<%= InvoiceMessage::MAX_BODY_LENGTH %>"
+                    placeholder="Message <%= counterparty_name %>..."
+                    required></textarea>
+          <span id="invoice_message_char_count"
+                class="invoice-conversation-char-count d-none"
+                data-max-length="<%= InvoiceMessage::MAX_BODY_LENGTH %>">0 / <%= InvoiceMessage::MAX_BODY_LENGTH %></span>
+        </div>
+
+        <button type="submit"
+                id="invoice_message_submit_btn"
+                class="invoice-messenger-send-btn"
+                aria-label="Send Message"
+                title="Send Message">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M4 12L20 4L13 20L10.5 13.5L4 12Z"
+                  stroke="currentColor"
+                  stroke-width="1.85"
+                  stroke-linejoin="round"
+                  stroke-linecap="round"/>
+          </svg>
+        </button>
+      </div>
+    <% end %>
+  <% end %>
+</aside>
