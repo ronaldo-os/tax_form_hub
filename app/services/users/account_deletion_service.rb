@@ -559,7 +559,10 @@ module Users
           end
         end
 
-        InvoiceMessage.where(invoice_id: deletable_own_invoice_ids).delete_all
+        InvoiceMessage.where(invoice_id: deletable_own_invoice_ids).find_each do |msg|
+          msg.attachments.purge if msg.attachments.attached?
+          msg.destroy!
+        end
       end
 
       InvoiceMessage.where(user_id: @user.id).update_all(

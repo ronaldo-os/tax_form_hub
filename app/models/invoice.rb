@@ -145,7 +145,9 @@ class Invoice < ApplicationRecord
   end
 
   def conversation_messages
-    InvoiceMessage.where(invoice_id: conversation_invoice_ids).includes(:user).chronological
+    InvoiceMessage.where(invoice_id: conversation_invoice_ids)
+                  .includes(:user, attachments_attachments: :blob)
+                  .chronological
   end
 
   def conversation_sender_company

@@ -1,4 +1,5 @@
 <%
+  target_invoice = local_assigns[:invoice] || message.invoice
   is_own = viewer.present? && message.user_id.present? && message.user_id == viewer.id
   primary_label = message.display_company_name.presence || message.display_author_name
   author_key = "#{is_own ? 'own' : 'other'}:#{message.user_id || primary_label}"
@@ -8,6 +9,7 @@
   today = Time.current.in_time_zone.to_date
   short_time = timestamp.to_date == today ? timestamp.strftime("%-I:%M %p") : timestamp.strftime("%b %-d, %-I:%M %p")
   full_time = timestamp.strftime("%b %-d, %Y · %-I:%M %p")
+  attached_files = message.attachments.attached? ? message.attachments.attachments : []
 %>
 <article class="invoice-message-item <%= is_own ? 'is-own' : 'is-counterparty' %><%= ' is-group-first' if is_group_first %><%= ' is-group-last' if is_group_last %>"
          id="invoice_message_<%= message.id %>"
@@ -25,9 +27,59 @@
       <span class="invoice-message-author"><%= primary_label %></span>
     <% end %>
 
-    <div class="invoice-message-bubble" title="<%= full_time %>">
-      <div class="invoice-message-body"><%= message.body %></div>
-    </div>
+    <% if attached_files.any? && target_invoice.present? %>
+      <div class="invoice-message-attachments">
+        <% attached_files.each do |att| %>
+          <%
+            blob = att.blob
+            next unless blob
+            safe_name = InvoiceMessage.sanitize_filename(blob.filename.to_s).presence || "attachment"
+            is_image = InvoiceMessage.previewable_image_content_type?(blob.content_type)
+            ext_label = File.extname(safe_name).delete(".").upcase.presence || "FILE"
+            size_label = number_to_human_size(blob.byte_size.to_i)
+            download_url = attachment_invoice_message_path(target_invoice, message, attachment_id: att.id)
+          %>
+          <% if is_image %>
+            <% preview_url = attachment_invoice_message_path(target_invoice, message, attachment_id: att.id, preview: "1") %>
+            <a href="<%= download_url %>"
+               download="<%= safe_name %>"
+               class="invoice-message-image-link"
+               title="<%= safe_name %> (<%= size_label %>) — <%= full_time %>">
+              <img src="<%= preview_url %>"
+                   alt="<%= safe_name %>"
+                   class="invoice-message-image-thumb"
+                   loading="lazy">
+            </a>
+          <% else %>
+            <a href="<%= download_url %>"
+               download="<%= safe_name %>"
+               class="invoice-message-file-card"
+               title="Download <%= safe_name %> (<%= size_label %>)">
+              <span class="invoice-message-file-badge" aria-hidden="true"><%= ext_label %></span>
+              <span class="invoice-message-file-meta">
+                <span class="invoice-message-file-name"><%= safe_name %></span>
+                <span class="invoice-message-file-size"><%= size_label %></span>
+              </span>
+              <span class="invoice-message-file-download" aria-hidden="true">
+                <svg width="15" height="15" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 4v11m0 0l-4-4m4 4l4-4M5 20h14"
+                        stroke="currentColor"
+                        stroke-width="1.8"
+                        stroke-linecap="round"
+                        stroke-linejoin="round"/>
+                </svg>
+              </span>
+            </a>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+
+    <% if message.body.present? %>
+      <div class="invoice-message-bubble" title="<%= full_time %>">
+        <div class="invoice-message-body"><%= message.body %></div>
+      </div>
+    <% end %>
 
     <time class="invoice-message-time" datetime="<%= timestamp.iso8601 %>"><%= short_time %></time>
   </div>

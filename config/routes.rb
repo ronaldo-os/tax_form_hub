@@ -79,7 +79,9 @@ Rails.application.routes.draw do
       get   :pdf_partial
     end
     resources :payments, only: [:index, :create, :destroy]
-    resources :messages, only: [:create], controller: "invoice_messages"
+    resources :messages, only: [:create], controller: "invoice_messages" do
+      get "attachments/:attachment_id", on: :member, action: :download_attachment, as: :attachment
+    end
   end
 
 

@@ -283,7 +283,122 @@ function syncConversationGrouping(threadEl) {
     });
 }
 
-function buildInvoiceMessageElement(msg) {
+const ALLOWED_ATTACHMENT_EXTENSIONS = new Set([
+    '.pdf', '.jpg', '.jpeg', '.png', '.webp', '.gif', '.csv', '.txt'
+]);
+
+const PREVIEWABLE_IMAGE_EXTENSIONS = new Set([
+    '.jpg', '.jpeg', '.png', '.webp', '.gif'
+]);
+
+function formatFileBytes(bytes) {
+    const value = Number(bytes) || 0;
+    if (value < 1024) return `${value} B`;
+    if (value < 1024 * 1024) return `${(value / 1024).toFixed(value < 10 * 1024 ? 1 : 0)} KB`;
+    return `${(value / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function getFileExtension(filename) {
+    const name = String(filename || '');
+    const dot = name.lastIndexOf('.');
+    return dot > 0 ? name.slice(dot).toLowerCase() : '';
+}
+
+function isSafeAttachmentUrl(url) {
+    return typeof url === 'string' && url.startsWith('/invoices/');
+}
+
+function createDownloadIconSvg() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', '15');
+    svg.setAttribute('height', '15');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+
+    const path = document.createElementNS(ns, 'path');
+    path.setAttribute('d', 'M12 4v11m0 0l-4-4m4 4l4-4M5 20h14');
+    path.setAttribute('stroke', 'currentColor');
+    path.setAttribute('stroke-width', '1.8');
+    path.setAttribute('stroke-linecap', 'round');
+    path.setAttribute('stroke-linejoin', 'round');
+    svg.appendChild(path);
+
+    return svg;
+}
+
+function buildAttachmentsContainer(attachments, fullTime, threadEl) {
+    if (!Array.isArray(attachments) || attachments.length === 0) return null;
+
+    const container = document.createElement('div');
+    container.className = 'invoice-message-attachments';
+
+    attachments.forEach((att) => {
+        if (!att || !isSafeAttachmentUrl(att.download_url)) return;
+
+        const filename = String(att.filename || 'attachment');
+        const sizeLabel = formatFileBytes(att.byte_size);
+
+        if (att.is_image && isSafeAttachmentUrl(att.preview_url)) {
+            const link = document.createElement('a');
+            link.href = att.download_url;
+            link.setAttribute('download', filename);
+            link.className = 'invoice-message-image-link';
+            link.title = fullTime ? `${filename} (${sizeLabel}) — ${fullTime}` : `${filename} (${sizeLabel})`;
+
+            const img = document.createElement('img');
+            img.src = att.preview_url;
+            img.alt = filename;
+            img.className = 'invoice-message-image-thumb';
+            img.loading = 'lazy';
+            if (threadEl) {
+                img.addEventListener('load', () => scrollConversationToBottom(threadEl), { once: true });
+            }
+
+            link.appendChild(img);
+            container.appendChild(link);
+        } else {
+            const card = document.createElement('a');
+            card.href = att.download_url;
+            card.setAttribute('download', filename);
+            card.className = 'invoice-message-file-card';
+            card.title = `Download ${filename} (${sizeLabel})`;
+
+            const badge = document.createElement('span');
+            badge.className = 'invoice-message-file-badge';
+            badge.setAttribute('aria-hidden', 'true');
+            badge.textContent = String(att.extension_label || 'FILE');
+
+            const meta = document.createElement('span');
+            meta.className = 'invoice-message-file-meta';
+
+            const nameSpan = document.createElement('span');
+            nameSpan.className = 'invoice-message-file-name';
+            nameSpan.textContent = filename;
+
+            const sizeSpan = document.createElement('span');
+            sizeSpan.className = 'invoice-message-file-size';
+            sizeSpan.textContent = sizeLabel;
+
+            meta.appendChild(nameSpan);
+            meta.appendChild(sizeSpan);
+
+            const dlIcon = document.createElement('span');
+            dlIcon.className = 'invoice-message-file-download';
+            dlIcon.setAttribute('aria-hidden', 'true');
+            dlIcon.appendChild(createDownloadIconSvg());
+
+            card.appendChild(badge);
+            card.appendChild(meta);
+            card.appendChild(dlIcon);
+            container.appendChild(card);
+        }
+    });
+
+    return container.childNodes.length > 0 ? container : null;
+}
+
+function buildInvoiceMessageElement(msg, threadEl) {
     const isOwn = Boolean(msg.is_own);
     const companyName = (msg.author_company_name || '').trim();
     const authorName = (msg.author_name || '').trim();
@@ -319,16 +434,25 @@ function buildInvoiceMessageElement(msg) {
         stack.appendChild(authorSpan);
     }
 
-    const bubble = document.createElement('div');
-    bubble.className = 'invoice-message-bubble';
-    if (msg.created_at_display) {
-        bubble.setAttribute('title', msg.created_at_display);
+    const attachmentsEl = buildAttachmentsContainer(msg.attachments, msg.created_at_display, threadEl);
+    if (attachmentsEl) {
+        stack.appendChild(attachmentsEl);
     }
 
-    const bodyEl = document.createElement('div');
-    bodyEl.className = 'invoice-message-body';
-    bodyEl.textContent = msg.body || '';
-    bubble.appendChild(bodyEl);
+    const bodyText = String(msg.body || '');
+    if (bodyText.length > 0) {
+        const bubble = document.createElement('div');
+        bubble.className = 'invoice-message-bubble';
+        if (msg.created_at_display) {
+            bubble.setAttribute('title', msg.created_at_display);
+        }
+
+        const bodyEl = document.createElement('div');
+        bodyEl.className = 'invoice-message-body';
+        bodyEl.textContent = bodyText;
+        bubble.appendChild(bodyEl);
+        stack.appendChild(bubble);
+    }
 
     const timeEl = document.createElement('time');
     timeEl.className = 'invoice-message-time';
@@ -337,7 +461,6 @@ function buildInvoiceMessageElement(msg) {
     }
     timeEl.textContent = msg.created_at_short || msg.created_at_display || '';
 
-    stack.appendChild(bubble);
     stack.appendChild(timeEl);
     article.appendChild(stack);
 
@@ -485,10 +608,17 @@ function initInvoiceConversation() {
     const charCount = document.getElementById('invoice_message_char_count');
     const errorBox = document.getElementById('invoice_message_error');
     const submitBtn = document.getElementById('invoice_message_submit_btn');
+    const attachBtn = document.getElementById('invoice_message_attach_btn');
+    const fileInput = document.getElementById('invoice_message_attachments');
+    const stagedContainer = document.getElementById('invoice_message_staged_files');
     if (!textarea || !submitBtn) return;
 
     const maxLen = parseInt((charCount && charCount.dataset.maxLength) || textarea.getAttribute('maxlength') || '2000', 10);
+    const maxFiles = parseInt((fileInput && fileInput.dataset.maxFiles) || '5', 10);
+    const maxBytes = parseInt((fileInput && fileInput.dataset.maxBytes) || String(10 * 1024 * 1024), 10);
     let isSubmitting = false;
+    let stagedFiles = [];
+    let stagedSeq = 0;
 
     function autoResizeTextarea() {
         textarea.style.height = 'auto';
@@ -509,18 +639,211 @@ function initInvoiceConversation() {
         }
     }
 
+    function clearStagedFiles() {
+        stagedFiles.forEach((entry) => {
+            if (entry.previewUrl) {
+                URL.revokeObjectURL(entry.previewUrl);
+            }
+        });
+        stagedFiles = [];
+        if (fileInput) {
+            fileInput.value = '';
+        }
+        renderStagedFiles();
+    }
+
+    function removeStagedFile(entryId) {
+        const idx = stagedFiles.findIndex((item) => item.id === entryId);
+        if (idx === -1) return;
+        const [removed] = stagedFiles.splice(idx, 1);
+        if (removed && removed.previewUrl) {
+            URL.revokeObjectURL(removed.previewUrl);
+        }
+        renderStagedFiles();
+        syncComposerState();
+    }
+
+    function renderStagedFiles() {
+        if (!stagedContainer) return;
+        stagedContainer.replaceChildren();
+
+        if (stagedFiles.length === 0) {
+            stagedContainer.classList.add('d-none');
+            return;
+        }
+
+        stagedContainer.classList.remove('d-none');
+        stagedFiles.forEach((entry) => {
+            const chip = document.createElement('div');
+            chip.className = 'invoice-staged-chip' + (entry.previewUrl ? ' is-image' : '');
+
+            if (entry.previewUrl) {
+                const img = document.createElement('img');
+                img.src = entry.previewUrl;
+                img.alt = entry.file.name;
+                img.className = 'invoice-staged-thumb';
+                img.title = `${entry.file.name} (${formatFileBytes(entry.file.size)})`;
+                chip.appendChild(img);
+            } else {
+                const ext = getFileExtension(entry.file.name).replace('.', '').toUpperCase() || 'FILE';
+                const extBadge = document.createElement('span');
+                extBadge.className = 'invoice-staged-ext';
+                extBadge.textContent = ext;
+
+                const meta = document.createElement('div');
+                meta.className = 'invoice-staged-meta';
+
+                const nameSpan = document.createElement('span');
+                nameSpan.className = 'invoice-staged-name';
+                nameSpan.textContent = entry.file.name;
+                nameSpan.title = entry.file.name;
+
+                const sizeSpan = document.createElement('span');
+                sizeSpan.className = 'invoice-staged-size';
+                sizeSpan.textContent = formatFileBytes(entry.file.size);
+
+                meta.appendChild(nameSpan);
+                meta.appendChild(sizeSpan);
+                chip.appendChild(extBadge);
+                chip.appendChild(meta);
+            }
+
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'invoice-staged-remove-btn';
+            removeBtn.setAttribute('aria-label', `Remove ${entry.file.name}`);
+            removeBtn.title = 'Remove';
+            removeBtn.textContent = '×';
+            removeBtn.addEventListener('click', () => removeStagedFile(entry.id));
+
+            chip.appendChild(removeBtn);
+            stagedContainer.appendChild(chip);
+        });
+    }
+
+    function stageIncomingFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
+
+        let validationError = '';
+        for (const file of files) {
+            if (stagedFiles.length >= maxFiles) {
+                validationError = `You can attach up to ${maxFiles} files per message.`;
+                break;
+            }
+
+            const ext = getFileExtension(file.name);
+            if (!ALLOWED_ATTACHMENT_EXTENSIONS.has(ext)) {
+                validationError = `${file.name}: unsupported file type. Allowed: PDF, JPG, PNG, WebP, GIF, CSV, TXT.`;
+                continue;
+            }
+
+            if (file.size <= 0) {
+                validationError = `${file.name}: file is empty.`;
+                continue;
+            }
+
+            if (file.size > maxBytes) {
+                const maxMb = Math.round(maxBytes / (1024 * 1024));
+                validationError = `${file.name}: exceeds the ${maxMb} MB file size limit.`;
+                continue;
+            }
+
+            const isPreviewableImage = PREVIEWABLE_IMAGE_EXTENSIONS.has(ext) &&
+                String(file.type || '').startsWith('image/');
+            const previewUrl = isPreviewableImage ? URL.createObjectURL(file) : null;
+
+            stagedFiles.push({
+                id: ++stagedSeq,
+                file,
+                previewUrl
+            });
+        }
+
+        renderStagedFiles();
+        showError(validationError);
+        syncComposerState();
+    }
+
     function syncComposerState() {
         const len = textarea.value.length;
         const trimmedLen = textarea.value.trim().length;
+        const hasContent = trimmedLen > 0 || stagedFiles.length > 0;
         if (charCount) {
             const nearLimit = len >= Math.floor(maxLen * 0.9);
             charCount.textContent = `${len} / ${maxLen}`;
             charCount.classList.toggle('d-none', !nearLimit);
             charCount.classList.toggle('is-near-limit', len >= Math.floor(maxLen * 0.95));
         }
-        submitBtn.disabled = isSubmitting || trimmedLen === 0 || len > maxLen;
+        submitBtn.disabled = isSubmitting || !hasContent || len > maxLen;
         submitBtn.classList.toggle('is-sending', isSubmitting);
+        if (attachBtn) {
+            attachBtn.disabled = isSubmitting || stagedFiles.length >= maxFiles;
+        }
     }
+
+    if (attachBtn && fileInput) {
+        attachBtn.addEventListener('click', (e) => {
+            e.preventDefault();
+            if (!isSubmitting) {
+                fileInput.click();
+            }
+        });
+
+        fileInput.addEventListener('change', () => {
+            if (fileInput.files && fileInput.files.length > 0) {
+                stageIncomingFiles(fileInput.files);
+                fileInput.value = '';
+            }
+        });
+    }
+
+    // Clipboard image paste support (Messenger-style screenshot paste)
+    textarea.addEventListener('paste', (e) => {
+        const items = e.clipboardData && e.clipboardData.items ? Array.from(e.clipboardData.items) : [];
+        const pastedFiles = [];
+        items.forEach((item) => {
+            if (item.kind === 'file') {
+                const file = item.getAsFile();
+                if (file) pastedFiles.push(file);
+            }
+        });
+        if (pastedFiles.length > 0) {
+            e.preventDefault();
+            stageIncomingFiles(pastedFiles);
+        }
+    });
+
+    // Drag-and-drop file staging anywhere on the conversation drawer
+    let dragDepth = 0;
+    section.addEventListener('dragenter', (e) => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+        e.preventDefault();
+        dragDepth += 1;
+        section.classList.add('is-drag-over');
+    });
+    section.addEventListener('dragover', (e) => {
+        if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+    });
+    section.addEventListener('dragleave', () => {
+        dragDepth = Math.max(0, dragDepth - 1);
+        if (dragDepth === 0) {
+            section.classList.remove('is-drag-over');
+        }
+    });
+    section.addEventListener('drop', (e) => {
+        if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
+        e.preventDefault();
+        dragDepth = 0;
+        section.classList.remove('is-drag-over');
+        stageIncomingFiles(e.dataTransfer.files);
+    });
+
+    document.addEventListener('turbo:before-cache', () => {
+        clearStagedFiles();
+    }, { once: true });
 
     textarea.addEventListener('input', () => {
         if (errorBox && !errorBox.classList.contains('d-none')) {
@@ -544,7 +867,7 @@ function initInvoiceConversation() {
         if (isSubmitting) return;
 
         const trimmed = textarea.value.trim();
-        if (!trimmed) {
+        if (!trimmed && stagedFiles.length === 0) {
             showError('Message cannot be blank.');
             syncComposerState();
             return;
@@ -563,7 +886,14 @@ function initInvoiceConversation() {
         const csrfMeta = document.querySelector('meta[name="csrf-token"]');
         const csrfToken = (csrfInput && csrfInput.value) || (csrfMeta && csrfMeta.getAttribute('content')) || '';
 
-        const formData = new FormData(form);
+        const formData = new FormData();
+        if (csrfToken) {
+            formData.append('authenticity_token', csrfToken);
+        }
+        formData.append('invoice_message[body]', textarea.value);
+        stagedFiles.forEach((entry) => {
+            formData.append('invoice_message[attachments][]', entry.file, entry.file.name);
+        });
 
         try {
             const response = await fetch(form.action, {
@@ -590,7 +920,7 @@ function initInvoiceConversation() {
 
                 const existing = document.getElementById('invoice_message_' + payload.message.id);
                 if (!existing) {
-                    thread.appendChild(buildInvoiceMessageElement(payload.message));
+                    thread.appendChild(buildInvoiceMessageElement(payload.message, thread));
                 }
                 syncConversationGrouping(thread);
                 scrollConversationToBottom(thread);
@@ -603,6 +933,7 @@ function initInvoiceConversation() {
             }
 
             textarea.value = '';
+            clearStagedFiles();
             autoResizeTextarea();
             textarea.focus();
         } catch (_err) {

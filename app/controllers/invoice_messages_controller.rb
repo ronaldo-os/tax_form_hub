@@ -6,10 +6,29 @@ class InvoiceMessagesController < ApplicationController
   skip_before_action :custom_auth_redirect
   before_action :require_authenticated_user!
   before_action :set_invoice
-  before_action :ensure_conversation_unlocked!
-  before_action :enforce_rate_limit!
+  before_action :ensure_conversation_unlocked!, only: [:create]
+  before_action :enforce_rate_limit!, only: [:create]
 
   def create
+    raw_uploads = extract_uploaded_files
+    if raw_uploads.size > InvoiceMessage::MAX_ATTACHMENTS
+      respond_with_error(
+        "You can attach up to #{InvoiceMessage::MAX_ATTACHMENTS} files per message.",
+        status: :unprocessable_entity
+      )
+      return
+    end
+
+    validated_uploads = []
+    raw_uploads.each do |uploaded_file|
+      ok, result = InvoiceMessage.validate_uploaded_file(uploaded_file)
+      unless ok
+        respond_with_error(result, status: :unprocessable_entity)
+        return
+      end
+      validated_uploads << result.merge(io: uploaded_file.tempfile)
+    end
+
     sender_role = @invoice.purchase? ? "recipient" : "sender"
     author_company = resolve_author_company
 
@@ -21,6 +40,16 @@ class InvoiceMessagesController < ApplicationController
       body: message_params[:body]
     )
 
+    validated_uploads.each do |upload|
+      upload[:io].rewind if upload[:io].respond_to?(:rewind)
+      @message.attachments.attach(
+        io: upload[:io],
+        filename: upload[:filename],
+        content_type: upload[:content_type],
+        identify: false
+      )
+    end
+
     if @message.save
       total_count = @invoice.conversation_messages.count
       NotificationService.notify_invoice_message(@invoice, @message, current_user)
@@ -31,7 +60,7 @@ class InvoiceMessagesController < ApplicationController
           render json: {
             ok: true,
             count: total_count,
-            message: serialize_message(@message)
+            message: serialize_message(@message, @invoice)
           }, status: :created
         end
         format.turbo_stream do
@@ -40,7 +69,7 @@ class InvoiceMessagesController < ApplicationController
             turbo_stream.append(
               "invoice_messages_list",
               partial: "invoices/partials/conversation_message",
-              locals: { message: @message, viewer: current_user }
+              locals: { message: @message, viewer: current_user, invoice: @invoice }
             ),
             turbo_stream.update("invoice_conversation_count", total_count.to_s)
           ]
@@ -57,6 +86,39 @@ class InvoiceMessagesController < ApplicationController
     end
   end
 
+  def download_attachment
+    message = InvoiceMessage.where(invoice_id: @invoice.conversation_invoice_ids)
+                            .find_by(id: params[:id])
+    attachment = message&.attachments&.attachments&.includes(:blob)&.find_by(id: params[:attachment_id])
+
+    unless attachment&.blob
+      head :not_found
+      return
+    end
+
+    blob = attachment.blob
+    allowed_types = InvoiceMessage::ALLOWED_ATTACHMENT_TYPES.values.flatten.uniq
+    unless allowed_types.include?(blob.content_type.to_s)
+      head :unsupported_media_type
+      return
+    end
+
+    safe_filename = InvoiceMessage.sanitize_filename(blob.filename.to_s).presence || "attachment"
+    inline_preview = params[:preview].to_s == "1" && InvoiceMessage.previewable_image_content_type?(blob.content_type)
+    disposition = inline_preview ? "inline" : "attachment"
+
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["Cache-Control"] = "private, no-store"
+    response.headers["Content-Security-Policy"] = "default-src 'none'; sandbox"
+
+    send_data attachment.download,
+              filename: safe_filename,
+              type: blob.content_type,
+              disposition: disposition
+  rescue ActiveStorage::FileNotFoundError
+    head :not_found
+  end
+
   private
 
   def require_authenticated_user!
@@ -70,6 +132,7 @@ class InvoiceMessagesController < ApplicationController
       format.html do
         redirect_to new_user_session_path, status: :see_other, alert: "Please sign in to continue."
       end
+      format.any { head :unauthorized }
     end
   end
 
@@ -88,6 +151,7 @@ class InvoiceMessagesController < ApplicationController
       format.html do
         redirect_to invoices_path, status: :see_other, alert: "Invoice not found or access denied."
       end
+      format.any { head :not_found }
     end
   end
 
@@ -123,10 +187,15 @@ class InvoiceMessagesController < ApplicationController
   end
 
   def message_params
-    params.fetch(:invoice_message, {}).permit(:body)
+    params.fetch(:invoice_message, {}).permit(:body, attachments: [])
   end
 
-  def serialize_message(message)
+  def extract_uploaded_files
+    raw = message_params[:attachments]
+    Array(raw).reject(&:blank?)
+  end
+
+  def serialize_message(message, target_invoice)
     timestamp = message.created_at.in_time_zone
     short_time = if timestamp.to_date == Time.current.in_time_zone.to_date
                    timestamp.strftime("%-I:%M %p")
@@ -142,10 +211,31 @@ class InvoiceMessagesController < ApplicationController
       role_label: message.role_label,
       is_own: true,
       body: message.body,
+      attachments: serialize_attachments(message, target_invoice),
       created_at_iso: timestamp.iso8601,
       created_at_short: short_time,
       created_at_display: timestamp.strftime("%b %-d, %Y · %-I:%M %p")
     }
+  end
+
+  def serialize_attachments(message, target_invoice)
+    return [] unless message.attachments.attached?
+
+    message.attachments.attachments.includes(:blob).map do |att|
+      blob = att.blob
+      safe_name = InvoiceMessage.sanitize_filename(blob.filename.to_s)
+      is_image = InvoiceMessage.previewable_image_content_type?(blob.content_type)
+      {
+        id: att.id,
+        filename: safe_name,
+        byte_size: blob.byte_size.to_i,
+        content_type: blob.content_type,
+        is_image: is_image,
+        extension_label: File.extname(safe_name).delete(".").upcase.presence || "FILE",
+        download_url: attachment_invoice_message_path(target_invoice, message, attachment_id: att.id),
+        preview_url: is_image ? attachment_invoice_message_path(target_invoice, message, attachment_id: att.id, preview: "1") : nil
+      }
+    end
   end
 
   def broadcast_to_counterpart(message, total_count)
@@ -160,7 +250,7 @@ class InvoiceMessagesController < ApplicationController
       counterpart, :conversation, counterpart.user,
       target: "invoice_messages_list",
       partial: "invoices/partials/conversation_message",
-      locals: { message: message, viewer: counterpart.user }
+      locals: { message: message, viewer: counterpart.user, invoice: counterpart }
     )
     Turbo::StreamsChannel.broadcast_update_to(
       counterpart, :conversation, counterpart.user,

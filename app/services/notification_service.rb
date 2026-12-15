@@ -307,7 +307,20 @@ class NotificationService
 
       category_name = invoice.quote? ? "Quotation" : (invoice.credit_note? ? "Credit Note" : "Invoice")
       sender_label = invoice_message.display_company_name.presence || invoice_message.display_author_name
-      preview = invoice_message.body.to_s.squish.truncate(110)
+      preview_body = invoice_message.body.to_s.squish
+      attachment_count = invoice_message.attachments.attached? ? invoice_message.attachments.size : 0
+
+      message_text = if preview_body.present? && attachment_count > 0
+                       suffix = attachment_count == 1 ? "(1 attachment)" : "(#{attachment_count} attachments)"
+                       "#{sender_label}: #{preview_body.truncate(90)} #{suffix}"
+                     elsif preview_body.present?
+                       "#{sender_label}: #{preview_body.truncate(110)}"
+                     elsif attachment_count == 1
+                       first_name = InvoiceMessage.sanitize_filename(invoice_message.attachments.first.filename.to_s)
+                       "#{sender_label} sent an attachment (#{first_name.truncate(60)})"
+                     else
+                       "#{sender_label} sent #{attachment_count} attachments"
+                     end
 
       notify(
         recipient: recipient_user,
@@ -316,7 +329,7 @@ class NotificationService
         category: :invoices,
         action: "invoice_message",
         title: "New Message on #{category_name} ##{invoice.invoice_number}",
-        message: "#{sender_label}: #{preview}",
+        message: message_text,
         target_url: "/invoices/#{target_invoice.id}#invoice_conversation_section"
       )
     end
