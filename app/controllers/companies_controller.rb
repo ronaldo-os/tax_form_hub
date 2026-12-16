@@ -7,7 +7,11 @@ class CompaniesController < ApplicationController
   before_action -> { store_back_url(:company_back_url) }, only: [ :index ]
 
   def index
-    @companies = current_user.companies.with_attached_profile_image
+    @companies = current_user.accessible_companies.with_attached_profile_image.order(:created_at)
+    @incoming_company_invitations = CompanyInvitation.pending_for_email(current_user.email)
+                                                     .includes(:company, :invited_by)
+                                                     .order(created_at: :desc)
+
     if @companies.empty?
       redirect_to new_company_path, notice: "Please create your first company."
       return
@@ -15,18 +19,23 @@ class CompaniesController < ApplicationController
 
     if params[:id].present?
       target_company = Company.find_by(slug: params[:id])
-      if target_company && current_user.companies.exclude?(target_company)
-        redirect_to (current_user.connected_companies.include?(target_company) ? company_path(target_company) : companies_path), alert: "Not authorized. Only the company owner can edit this profile."
+      if target_company && !target_company.member?(current_user)
+        redirect_to (current_user.connected_companies.include?(target_company) ? company_path(target_company) : companies_path),
+                    alert: "Not authorized. Only the company owner can edit this profile."
         return
       end
     end
 
-    # Prioritize company matching the id param, or fallback to user's first company
-    @company = if params[:id]
+    # Prioritize company matching the id param, then active user.company, or fallback to first accessible company
+    @company = if params[:id].present?
                  @companies.find_by(slug: params[:id]) || @companies.first
-    else
+               elsif current_user.company_id.present?
+                 @companies.find_by(id: current_user.company_id) || @companies.first
+               else
                  @companies.first
-    end
+               end
+
+    load_company_team_context(@company)
 
     if params[:flash_alert] == "visitor_recommendation"
       flash.now[:alert] = "You are currently in visitor view and can't write a recommendation for your own company"
@@ -40,14 +49,16 @@ class CompaniesController < ApplicationController
     end
 
     @recommendations = @company.recommendations.includes(:user).order(created_at: :desc)
+    @company_memberships = @company.roster_memberships
   end
 
   def edit
     target_company = Company.find_by(slug: params[:id]) || Company.find_by(id: params[:id])
-    if target_company && current_user.companies.include?(target_company)
+    if target_company && target_company.owner?(current_user)
       redirect_to companies_path(id: target_company.slug)
     else
-      redirect_to (target_company && current_user.connected_companies.include?(target_company) ? company_path(target_company) : companies_path), alert: "Not authorized. Only the company owner can edit this profile."
+      redirect_to (target_company && current_user.connected_companies.include?(target_company) ? company_path(target_company) : companies_path),
+                  alert: "Not authorized. Only the company owner can edit this profile."
     end
   end
 
@@ -61,14 +72,19 @@ class CompaniesController < ApplicationController
     if @company.save
       redirect_to companies_path(id: @company.slug), notice: "Company was successfully created.", status: :see_other
     else
-      @companies = current_user.companies.with_attached_profile_image
+      @companies = current_user.accessible_companies.with_attached_profile_image.order(:created_at)
+      @incoming_company_invitations = CompanyInvitation.pending_for_email(current_user.email)
+                                                       .includes(:company, :invited_by)
+                                                       .order(created_at: :desc)
+      load_company_team_context(@company) if @company.persisted?
       render :index, status: :unprocessable_entity
     end
   end
 
   def update
-    unless @company.user == current_user
-      return redirect_to (current_user.connected_companies.include?(@company) ? company_path(@company) : companies_path), alert: "Not authorized. Only the company owner can edit this profile."
+    unless @company.owner?(current_user)
+      return redirect_to (current_user.connected_companies.include?(@company) ? company_path(@company) : companies_path),
+                         alert: "Not authorized. Only the company owner can edit this profile."
     end
 
     permitted = company_params.dup
@@ -81,7 +97,11 @@ class CompaniesController < ApplicationController
       end
       redirect_to companies_path(id: @company.slug), notice: "Company profile updated.", status: :see_other
     else
-      @companies = current_user.companies.with_attached_profile_image
+      @companies = current_user.accessible_companies.with_attached_profile_image.order(:created_at)
+      @incoming_company_invitations = CompanyInvitation.pending_for_email(current_user.email)
+                                                       .includes(:company, :invited_by)
+                                                       .order(created_at: :desc)
+      load_company_team_context(@company)
       render :index, status: :unprocessable_entity
     end
   end
@@ -92,7 +112,7 @@ class CompaniesController < ApplicationController
       return redirect_to companies_path, alert: "Company not found."
     end
 
-    unless @company.user == current_user
+    unless @company.owner?(current_user)
       return redirect_to companies_path, alert: "Not authorized. Only the company owner can delete this company."
     end
 
@@ -107,8 +127,20 @@ class CompaniesController < ApplicationController
 
   private
 
+  def load_company_team_context(company)
+    @can_edit_company = company.owner?(current_user)
+    @can_manage_members = company.manager?(current_user)
+    @current_membership = company.membership_for(current_user)
+    @company_memberships = company.roster_memberships
+    @pending_invitations = if @can_manage_members
+                             company.company_invitations.pending_active.includes(:invited_by).order(created_at: :desc)
+                           else
+                             CompanyInvitation.none
+                           end
+  end
+
   def authorize_show
-    unless current_user.companies.include?(@company) || current_user.connected_companies.include?(@company)
+    unless @company.member?(current_user) || current_user.connected_companies.include?(@company)
       redirect_to networks_path, alert: "Access denied. You can only view companies in your network."
       nil
     end

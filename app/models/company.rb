@@ -7,7 +7,12 @@ class Company < ApplicationRecord
   has_many :recipient_invoices, class_name: "Invoice", foreign_key: :recipient_company_id, dependent: :restrict_with_error
   has_many :sale_from_invoices, class_name: "Invoice", foreign_key: :sale_from_id, dependent: :restrict_with_error
   belongs_to :user, optional: true
+  has_many :company_memberships, dependent: :destroy
+  has_many :members, through: :company_memberships, source: :user
+  has_many :company_invitations, dependent: :destroy
   has_many :activities, dependent: :nullify
+
+  after_create :ensure_owner_membership
 
   scope :active, -> { where(anonymized: false, deleted_at: nil) }
   scope :tombstoned, -> { where(anonymized: true) }
@@ -179,6 +184,55 @@ class Company < ApplicationRecord
     anonymized? || deleted_at.present?
   end
 
+  def ensure_owner_membership
+    return if user_id.blank? || tombstoned?
+
+    company_memberships.find_or_create_by!(user_id: user_id) do |membership|
+      membership.role = "owner"
+      membership.joined_at = created_at || Time.current
+    end
+  rescue ActiveRecord::RecordNotUnique
+    company_memberships.find_by(user_id: user_id)
+  end
+
+  def membership_for(target_user)
+    return nil unless target_user
+
+    company_memberships.find_by(user_id: target_user.id)
+  end
+
+  def role_for(target_user)
+    return nil unless target_user
+    return "owner" if user_id.present? && user_id == target_user.id
+
+    membership_for(target_user)&.role
+  end
+
+  def owner?(target_user)
+    return false unless target_user
+
+    (user_id.present? && user_id == target_user.id) ||
+      company_memberships.exists?(user_id: target_user.id, role: "owner")
+  end
+
+  def manager?(target_user)
+    return false unless target_user
+
+    owner?(target_user) || company_memberships.exists?(user_id: target_user.id, role: "admin")
+  end
+
+  def member?(target_user)
+    return false unless target_user
+
+    (user_id.present? && user_id == target_user.id) ||
+      company_memberships.exists?(user_id: target_user.id)
+  end
+
+  def roster_memberships
+    ensure_owner_membership if user_id.present? && !tombstoned? && !company_memberships.exists?(user_id: user_id)
+    company_memberships.includes(:invited_by, user: { profile_image_attachment: :blob }).ordered_for_roster
+  end
+
   def tombstone_label
     "Deleted Company (ID ##{id})"
   end
@@ -190,6 +244,8 @@ class Company < ApplicationRecord
       profile_image.purge if profile_image.attached?
 
       User.where(company_id: id).update_all(company_id: nil)
+      CompanyInvitation.where(company_id: id).delete_all
+      CompanyMembership.where(company_id: id).delete_all
       Network.where(company_id: id).delete_all
       Recommendation.where(company_id: id).delete_all
       TaxRate.where(company_id: id).delete_all

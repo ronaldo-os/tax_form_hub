@@ -1,0 +1,14 @@
+You're invited to join <%= @company&.name.presence || "a company" %> on Tax Form Hub
+
+<%= @inviter_name %> invited you to join <%= @company&.name.presence || "a company" %> as a <%= @role_label %>.
+
+Company: <%= @company&.name.presence || "a company" %>
+Assigned Role: <%= @role_label %>
+Invited By: <%= @inviter_name %><%= @inviter_email.present? ? " (#{@inviter_email})" : "" %>
+Invited Email: <%= @recipient_email %>
+Expires At: <%= email_expiration_timestamp(@expires_at) %>
+
+Review and accept or decline this invitation:
+<%= @review_url %>
+
+If you did not expect this invitation, you can safely ignore this email.

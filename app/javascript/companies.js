@@ -304,6 +304,14 @@ import { hideSkeleton } from './skeleton_loader';
             countryInput ? countryInput.value.trim() : ''
         ].filter(Boolean);
         locSpan.textContent = parts.length > 0 ? parts.join(', ') : 'N/A';
+        // Unobtrusive role selector auto-submit in Team Members section
+        $(document).off('change.coRoleSelect', '.co-role-select').on('change.coRoleSelect', '.co-role-select', function () {
+            const form = this.form;
+            if (form) {
+                form.requestSubmit ? form.requestSubmit() : form.submit();
+            }
+        });
+
         renderCompanyMap();
     }
 
@@ -533,6 +541,14 @@ import { hideSkeleton } from './skeleton_loader';
                         }, 2000);
                     }
                 });
+            }
+        });
+
+        // Unobtrusive role selector auto-submit in Team Members section
+        $(document).off('change.coRoleSelect', '.co-role-select').on('change.coRoleSelect', '.co-role-select', function () {
+            const form = this.form;
+            if (form) {
+                form.requestSubmit ? form.requestSubmit() : form.submit();
             }
         });
 

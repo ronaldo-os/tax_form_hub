@@ -107,6 +107,14 @@ class Notification < ApplicationRecord
       { icon: "fa-solid fa-circle-xmark", color: "text-danger", bg: "bg-danger-subtle" }
     when "network_partner_removed"
       { icon: "fa-solid fa-user-minus", color: "text-warning", bg: "bg-warning-subtle" }
+    when "company_invitation_received"
+      { icon: "fa-solid fa-user-plus", color: "text-primary", bg: "bg-primary-subtle" }
+    when "company_invitation_accepted"
+      { icon: "fa-solid fa-user-check", color: "text-success", bg: "bg-success-subtle" }
+    when "company_invitation_declined"
+      { icon: "fa-solid fa-user-xmark", color: "text-danger", bg: "bg-danger-subtle" }
+    when "company_member_removed"
+      { icon: "fa-solid fa-user-minus", color: "text-warning", bg: "bg-warning-subtle" }
     else
       if category == "taxes"
         { icon: "fa-solid fa-file-invoice-dollar", color: "text-success", bg: "bg-success-subtle" }

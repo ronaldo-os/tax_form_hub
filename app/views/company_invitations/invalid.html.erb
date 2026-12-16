@@ -1,0 +1,25 @@
+<% content_for :page_title, "Invitation Unavailable" %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+
+<div class="network-request-review-page">
+  <div class="network-request-review-card network-request-review-card--danger">
+    <div class="network-request-eyebrow">Company Team Invitation</div>
+    <h1 class="network-request-title">Invitation link unavailable</h1>
+    <p class="network-request-subtitle mb-4">
+      <%= @invalid_reason.presence || "This invitation link has expired, was revoked, or has already been used." %>
+    </p>
+    <p class="network-request-note mb-4">
+      Ask a company owner or admin to send you a fresh invitation from their Company Profile page.
+    </p>
+
+    <div class="d-flex justify-content-end">
+      <% if user_signed_in? %>
+        <%= link_to "Go to Companies", companies_path, class: "btn btn-sm btn-primary px-3" %>
+      <% else %>
+        <%= link_to "Go to Sign In", new_user_session_path, class: "btn btn-sm btn-primary px-3" %>
+      <% end %>
+    </div>
+  </div>
+</div>

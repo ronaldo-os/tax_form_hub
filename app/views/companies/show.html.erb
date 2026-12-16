@@ -1,12 +1,15 @@
 <%
-  is_owner = current_user && current_user.companies.include?(@company)
-  if is_owner
-    add_breadcrumb "Company Profile", companies_path
+  is_owner = current_user && @company.owner?(current_user)
+  is_member = current_user && @company.member?(current_user)
+  if is_member
+    add_breadcrumb "Company Profile", companies_path(id: @company.slug)
     add_breadcrumb @company.name.presence || "Visitor View"
   else
     add_breadcrumb "Networks", networks_path
     add_breadcrumb @company.name.presence || "Company Profile"
   end
+
+  company_memberships = Array(@company_memberships || @company.roster_memberships)
 
   has_attached_image = @company.profile_image.attached? && @company.profile_image.attachment&.persisted?
   initials = @company.name.present? ? @company.name.strip[0..1].upcase : "CO"
@@ -383,7 +386,7 @@
         </div>
 
         <!-- Location Map Card -->
-        <div class="company-card">
+        <div class="company-card mb-4">
           <div class="company-card-header">
             <h2 class="card-title">
               <svg class="co-header-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
@@ -428,6 +431,49 @@
             <p class="co-map-credit mb-0">OpenStreetMap contributors</p>
           </div>
         </div>
+
+        <!-- Team Directory Card (Read-Only, Names & Roles Only — No Personal Emails Exposed) -->
+        <% if company_memberships.any? %>
+          <div class="company-card" id="company-visitor-team-card">
+            <div class="company-card-header">
+              <h2 class="card-title">
+                <svg class="co-header-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                  <circle cx="9" cy="7" r="4"/>
+                  <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                  <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                </svg>
+                <span>Team</span>
+              </h2>
+              <span class="co-count-badge tabular-nums"><%= company_memberships.size %></span>
+            </div>
+            <div class="company-card-body p-0">
+              <ul class="list-unstyled mb-0 co-visitor-team-list">
+                <% company_memberships.each do |membership| %>
+                  <%
+                    member_user = membership.user
+                    next unless member_user
+                    member_words = member_user.display_name.to_s.scan(/[[:alnum:]]+/)
+                    member_initials = if member_words.size >= 2
+                                        "#{member_words[0][0]}#{member_words[1][0]}"
+                                      elsif member_words.size == 1
+                                        member_words[0][0, 2]
+                                      else
+                                        "U"
+                                      end.upcase
+                  %>
+                  <li class="co-visitor-team-row">
+                    <div class="d-flex align-items-center gap-2 min-w-0">
+                      <div class="co-team-avatar co-team-avatar--sm" aria-hidden="true"><%= member_initials %></div>
+                      <span class="co-visitor-team-name text-truncate"><%= member_user.display_name %></span>
+                    </div>
+                    <span class="co-role-pill co-role-pill--<%= membership.role %>"><%= membership.role_label %></span>
+                  </li>
+                <% end %>
+              </ul>
+            </div>
+          </div>
+        <% end %>
       </div>
     </div>
   </div>

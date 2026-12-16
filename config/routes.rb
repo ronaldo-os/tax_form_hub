@@ -87,7 +87,15 @@ Rails.application.routes.draw do
 
   resources :companies do
     resources :recommendations, only: [:create]
+    resources :memberships, only: [:update, :destroy], controller: "company_memberships"
+    resources :invitations, only: [:create, :destroy], controller: "company_invitations" do
+      member do
+        post :resend
+      end
+    end
   end
+  get  "company_invitations/review",  to: "company_invitations#review",  as: :review_company_invitation
+  post "company_invitations/respond", to: "company_invitations#respond", as: :respond_company_invitation
 
 
 

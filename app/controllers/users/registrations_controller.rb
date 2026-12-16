@@ -4,17 +4,26 @@ class Users::RegistrationsController < Devise::RegistrationsController
   before_action :store_profile_back_url, only: [:edit]
 
   def new
-    @invite_payload = verify_network_invite_token(params[:invite_token])
+    @company_invite_token = params[:company_invite_token].to_s.strip.presence
+    @company_invitation = CompanyInvitation.find_by_valid_token(@company_invite_token)
+    if @company_invite_token.present? && @company_invitation.nil?
+      @company_invite_expired = true
+      flash.now[:alert] = "This company team invitation link has expired or is invalid. Ask your team admin to send a new invitation."
+    end
+
+    @invite_payload = verify_network_invite_token(params[:invite_token]) unless @company_invitation.present?
     if @invite_payload.present?
       @inviter = User.find_by(id: @invite_payload["inviter_id"])
       @inviter_company_name = @inviter&.company&.name.presence || @inviter&.companies&.first&.name.presence || @inviter&.display_name
-    elsif params[:invite_token].present?
+    elsif params[:invite_token].present? && @company_invitation.nil?
       @invite_expired = true
       flash.now[:alert] = "This company invitation link has expired or is invalid. You can still create an account below, or ask your partner to send a new invitation."
     end
 
     build_resource({})
-    if @invite_payload.present?
+    if @company_invitation.present?
+      resource.email = @company_invitation.email
+    elsif @invite_payload.present?
       resource.email = @invite_payload["email"] if resource.email.blank?
       resource.company_name = @invite_payload["company_name"] if resource.company_name.blank?
     end
@@ -28,29 +37,50 @@ class Users::RegistrationsController < Devise::RegistrationsController
   end
 
   def create
+    @company_invite_token = params[:company_invite_token].to_s.strip.presence
+    @company_invitation = CompanyInvitation.find_by_valid_token(@company_invite_token)
+
     build_resource(sign_up_params)
+    if @company_invitation.present?
+      # Enforce invited email server-side so invitation tokens cannot be redeemed by a different email
+      resource.email = @company_invitation.email
+    end
     resource.save
 
     if resource.persisted?
-      created_company = nil
-      if params[:user][:company_name].present?
-        created_company = resource.companies.create(name: params[:user][:company_name])
-        resource.update_column(:company_id, created_company.id) if created_company.persisted?
+      joined_company = nil
+      if @company_invitation.present?
+        membership = @company_invitation.accept_for!(resource)
+        if membership.present?
+          joined_company = @company_invitation.company
+          NotificationService.notify_company_invitation_decision(@company_invitation, decision: "accepted", actor: resource)
+        end
+      else
+        created_company = nil
+        if params[:user][:company_name].present?
+          created_company = resource.companies.create(name: params[:user][:company_name])
+          resource.update_column(:company_id, created_company.id) if created_company.persisted?
+        end
+
+        connect_invited_companies!(resource, created_company, params[:invite_token])
       end
 
-      connect_invited_companies!(resource, created_company, params[:invite_token])
-
       if resource.active_for_authentication?
-        flash[:notice] = find_message(:signed_up)
+        flash[:notice] = if joined_company.present?
+                           "Welcome! You have joined #{joined_company.name} as #{@company_invitation.role_label}."
+                         else
+                           find_message(:signed_up)
+                         end
         sign_up(resource_name, resource)
-        respond_with resource, location: after_sign_up_path_for(resource)
+        destination = joined_company.present? ? companies_path(id: joined_company.slug, anchor: "company-team-section") : after_sign_up_path_for(resource)
+        respond_with resource, location: destination
       else
         expire_data_after_sign_in!
         flash[:notice] = find_message(:signed_up_but_inactive)
         respond_with resource, location: after_inactive_sign_up_path_for(resource)
       end
     else
-      @invite_payload = verify_network_invite_token(params[:invite_token])
+      @invite_payload = verify_network_invite_token(params[:invite_token]) unless @company_invitation.present?
       if @invite_payload.present?
         @inviter = User.find_by(id: @invite_payload["inviter_id"])
         @inviter_company_name = @inviter&.company&.name.presence || @inviter&.companies&.first&.name.presence || @inviter&.display_name

@@ -11,7 +11,21 @@
           <p class="text-muted small mb-0">Create your account to get started.</p>
         </div>
 
-        <% if @invite_payload.present? %>
+        <% if @company_invitation.present? %>
+          <div class="alert alert-info rounded-3 py-2 px-3 mb-3 small d-flex align-items-start gap-2" id="company_team_invite_signup_banner">
+            <i class="fa-solid fa-users mt-1 text-primary"></i>
+            <div>
+              <strong><%= @company_invitation.inviter_display_name %></strong> invited you to join <strong><%= @company_invitation.company&.name %></strong> as a <strong><%= @company_invitation.role_label %></strong>. Set a password below to join the team.
+            </div>
+          </div>
+        <% elsif @company_invite_expired %>
+          <div class="alert alert-warning rounded-3 py-2 px-3 mb-3 small d-flex align-items-start gap-2" id="company_team_invite_expired_banner">
+            <i class="fa-solid fa-clock mt-1"></i>
+            <div>
+              <strong>Team invitation link expired or invalid.</strong> You can still register below, or ask your company admin to send a fresh invitation.
+            </div>
+          </div>
+        <% elsif @invite_payload.present? %>
           <div class="alert alert-info rounded-3 py-2 px-3 mb-3 small d-flex align-items-start gap-2" id="network_invite_signup_banner">
             <i class="fa-solid fa-envelope-open-text mt-1 text-primary"></i>
             <div>
@@ -28,15 +42,18 @@
         <% end %>
 
         <%= form_for(resource, as: resource_name, url: registration_path(resource_name), html: { data: { controller: "password-validation" } }) do |f| %>
-          <% if params[:invite_token].present? && @invite_payload.present? %>
+          <% if @company_invite_token.present? && @company_invitation.present? %>
+            <%= hidden_field_tag :company_invite_token, @company_invite_token %>
+          <% elsif params[:invite_token].present? && @invite_payload.present? %>
             <%= hidden_field_tag :invite_token, params[:invite_token] %>
           <% end %>
 
           <div class="mb-3">
             <%= f.label :email, class: "form-label fw-semibold" %>
             <%= f.email_field :email,
-                  autofocus: true,
+                  autofocus: @company_invitation.blank?,
                   autocomplete: "email",
+                  readonly: @company_invitation.present?,
                   class: "form-control form-control-lg fs-6",
                   required: true,
                   data: {
@@ -47,10 +64,12 @@
             <div data-email-validation-target="error" class="invalid-feedback" style="display: none;"></div>
           </div>
 
-          <div class="mb-3">
-            <%= f.label :company_name, "Company Name", class: "form-label fw-semibold" %>
-            <%= f.text_field :company_name, class: "form-control form-control-lg fs-6", required: true %>
-          </div>
+          <% unless @company_invitation.present? %>
+            <div class="mb-3">
+              <%= f.label :company_name, "Company Name", class: "form-label fw-semibold" %>
+              <%= f.text_field :company_name, class: "form-control form-control-lg fs-6", required: true %>
+            </div>
+          <% end %>
 
           <div class="mb-3">
             <%= f.label :password, class: "form-label fw-semibold" %>

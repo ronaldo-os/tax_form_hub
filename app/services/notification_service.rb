@@ -154,6 +154,62 @@ class NotificationService
       )
     end
 
+    def notify_company_invitation_received(invitation)
+      return unless invitation&.company && !invitation.company.tombstoned?
+
+      recipient_user = User.where("LOWER(email) = ?", invitation.email.to_s.strip.downcase).first
+      return unless recipient_user
+
+      notify(
+        recipient: recipient_user,
+        actor: invitation.invited_by,
+        notifiable: invitation,
+        category: :system,
+        action: "company_invitation_received",
+        title: "Company Team Invitation",
+        message: "#{invitation.inviter_display_name} invited you to join #{invitation.company.name} as #{invitation.role_label}.",
+        target_url: "/companies#incoming-company-invitations"
+      )
+    end
+
+    def notify_company_invitation_decision(invitation, decision:, actor: nil)
+      return unless invitation&.company
+
+      accepted = decision.to_s == "accepted"
+      actor_name = actor&.display_name.presence || invitation.email
+      recipients = [invitation.invited_by, invitation.company.user].compact.uniq
+      target_path = "/companies?id=#{invitation.company.slug}#company-team-section"
+
+      recipients.each do |recipient_user|
+        notify(
+          recipient: recipient_user,
+          actor: actor,
+          notifiable: invitation,
+          category: :system,
+          action: accepted ? "company_invitation_accepted" : "company_invitation_declined",
+          title: accepted ? "Team Invitation Accepted" : "Team Invitation Declined",
+          message: accepted ? "#{actor_name} joined #{invitation.company.name} as #{invitation.role_label}." : "#{actor_name} declined the invitation to join #{invitation.company.name}.",
+          target_url: target_path
+        )
+      end
+    end
+
+    def notify_company_member_removed(company:, removed_user:, remover:)
+      return unless company && removed_user && remover
+      return if removed_user.id == remover.id
+
+      notify(
+        recipient: removed_user,
+        actor: remover,
+        notifiable: company,
+        category: :system,
+        action: "company_member_removed",
+        title: "Removed from Company",
+        message: "#{remover.display_name} removed you from #{company.name}.",
+        target_url: "/companies"
+      )
+    end
+
     def notify_invoice_sent(invoice, recipient_user, actor = nil)
       return unless recipient_user
 

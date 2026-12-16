@@ -1,0 +1,95 @@
+<% content_for :page_title, "Company Invitation" %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+
+<div class="network-request-review-page">
+  <div class="network-request-review-card network-request-review-card--primary">
+    <div class="network-request-eyebrow">Company Team Invitation</div>
+    <h1 class="network-request-title">Join <%= @company&.name %>?</h1>
+    <p class="network-request-subtitle">
+      <strong><%= @inviter_name %></strong> invited you to join <strong><%= @company&.name %></strong> as a <strong><%= @invitation.role_label %></strong> on Tax Form Hub.
+    </p>
+
+    <div class="network-request-summary mb-4">
+      <div class="network-request-summary-row">
+        <span class="text-muted">Company</span>
+        <strong class="text-break"><%= @company&.name %></strong>
+      </div>
+      <div class="network-request-summary-row">
+        <span class="text-muted">Assigned role</span>
+        <strong><%= @invitation.role_label %></strong>
+      </div>
+      <div class="network-request-summary-row">
+        <span class="text-muted">Invited by</span>
+        <span class="text-break"><%= @inviter_name %></span>
+      </div>
+      <div class="network-request-summary-row">
+        <span class="text-muted">Invited email</span>
+        <span class="text-break"><%= @invitation.email %></span>
+      </div>
+      <% if @expires_at.present? %>
+        <div class="network-request-summary-row">
+          <span class="text-muted">Invitation expires</span>
+          <span class="tabular-nums">
+            in <%= distance_of_time_in_words(Time.current, @expires_at) %> (<%= @expires_at.in_time_zone.strftime("%b %d, %Y at %I:%M %p %Z") %>)
+          </span>
+        </div>
+      <% end %>
+    </div>
+
+    <% if user_signed_in? && @email_matches %>
+      <p class="network-request-note mb-4">
+        Accepting adds your account to <strong><%= @company&.name %></strong> so you can view the company profile and team roster.
+      </p>
+
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <%= button_to respond_company_invitation_path,
+              method: :post,
+              params: { token: @token, decision: "decline" },
+              id: "decline_company_invitation_btn",
+              class: "btn btn-sm network-request-reject-outline-btn px-3",
+              form: { class: "m-0", data: { turbo: false } } do %>
+          Decline
+        <% end %>
+
+        <%= button_to respond_company_invitation_path,
+              method: :post,
+              params: { token: @token, decision: "accept" },
+              id: "accept_company_invitation_btn",
+              class: "btn btn-sm network-request-approve-solid-btn px-3",
+              form: { class: "m-0", data: { turbo: false } } do %>
+          Accept Invitation
+        <% end %>
+      </div>
+    <% elsif user_signed_in? %>
+      <div class="alert alert-warning py-2 px-3 small mb-4" role="alert">
+        You are currently signed in as <strong><%= current_user.email %></strong>, but this invitation was sent to <strong><%= @invitation.email %></strong>. Sign out and sign in with the invited email address to accept.
+      </div>
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <%= link_to "Go to Companies", companies_path, class: "btn btn-sm btn-outline-secondary px-3" %>
+        <%= button_to "Sign Out",
+              destroy_user_session_path,
+              method: :delete,
+              class: "btn btn-sm btn-primary px-3",
+              form: { class: "m-0", data: { turbo: false } } %>
+      </div>
+    <% else %>
+      <p class="network-request-note mb-4">
+        Sign in if you already have a Tax Form Hub account with <strong><%= @invitation.email %></strong>, or create a new account to join <strong><%= @company&.name %></strong> right away.
+      </p>
+
+      <div class="d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <%= link_to "Create Account to Join",
+              new_user_registration_path(company_invite_token: @token),
+              id: "create_account_for_company_invite_btn",
+              class: "btn btn-sm btn-outline-secondary px-3" %>
+
+        <%= link_to "Sign In to Accept",
+              new_user_session_path,
+              id: "sign_in_for_company_invite_btn",
+              class: "btn btn-sm btn-primary px-3" %>
+      </div>
+    <% end %>
+  </div>
+</div>

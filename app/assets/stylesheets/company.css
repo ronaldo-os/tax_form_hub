@@ -826,3 +826,287 @@
     padding: 16px;
   }
 }
+
+/* ============================================================================
+   Company Team Members, Invitations & Switcher
+   ============================================================================ */
+
+.co-readonly-banner {
+  padding: 10px 14px;
+  border-radius: 8px;
+  border: 1px solid var(--co-border);
+  background-color: var(--co-surface-subtle);
+  color: var(--co-text-secondary);
+  font-size: 0.8125rem;
+  line-height: 1.45;
+}
+
+.co-switcher-menu {
+  min-width: 220px;
+  border: 1px solid var(--co-border-strong);
+  border-radius: 8px;
+  background-color: var(--co-surface);
+  box-shadow: 0 8px 24px rgba(15, 23, 42, 0.12);
+  padding: 4px;
+}
+
+.co-switcher-menu .dropdown-item {
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  color: var(--co-text);
+  padding: 7px 10px;
+}
+
+.co-switcher-menu .dropdown-item:hover {
+  background-color: var(--co-surface-hover);
+}
+
+.co-switcher-menu .dropdown-item.active {
+  background-color: rgba(0, 174, 255, 0.12);
+  color: var(--co-text);
+  font-weight: 600;
+}
+
+.co-switcher-role {
+  font-size: 0.7rem;
+  color: var(--co-text-muted);
+  font-weight: 500;
+}
+
+.co-pending-meta {
+  font-size: 0.75rem;
+  color: var(--co-text-muted);
+  font-weight: 500;
+}
+
+.co-invite-panel {
+  padding: 16px;
+  border-radius: var(--form-field-radius, 0.5rem);
+  border: 1px solid var(--co-border);
+  background-color: var(--co-surface-subtle);
+}
+
+.co-invite-helper {
+  font-size: 0.78rem;
+  color: var(--co-text-muted);
+  line-height: 1.45;
+}
+
+.co-team-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.co-team-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 4px;
+  border-bottom: 1px solid var(--co-border);
+}
+
+.co-incoming-invites-card .co-team-row {
+  padding: 12px 20px;
+}
+
+.co-team-row:last-child {
+  border-bottom: 0;
+  padding-bottom: 4px;
+}
+
+.co-incoming-invites-card .co-team-row:last-child {
+  padding-bottom: 12px;
+}
+
+.co-team-identity {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  flex: 1;
+}
+
+.co-team-avatar,
+.co-team-avatar-img {
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+}
+
+.co-team-avatar {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 0.75rem;
+  font-weight: 600;
+  background-color: var(--co-surface-hover);
+  color: var(--co-text-secondary);
+  border: 1px solid var(--co-border);
+}
+
+.co-team-avatar--sm {
+  width: 28px;
+  height: 28px;
+  font-size: 0.6875rem;
+}
+
+.co-team-avatar--invite {
+  background-color: var(--co-surface-subtle);
+  color: var(--co-text-muted);
+}
+
+.co-team-avatar-img {
+  object-fit: cover;
+  border: 1px solid var(--co-border);
+}
+
+.co-team-name {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--co-text);
+  line-height: 1.35;
+}
+
+.co-team-subtext {
+  font-size: 0.78rem;
+  color: var(--co-text-muted);
+  line-height: 1.35;
+}
+
+.co-you-tag {
+  font-size: 0.6875rem;
+  font-weight: 500;
+  color: var(--co-text-muted);
+  background-color: var(--co-surface-subtle);
+  border: 1px solid var(--co-border);
+  border-radius: 4px;
+  padding: 1px 5px;
+  line-height: 1.25;
+}
+
+.co-team-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.co-role-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 4px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.4;
+  border: 1px solid var(--co-border);
+  background-color: var(--co-surface-subtle);
+  color: var(--co-text-secondary);
+  white-space: nowrap;
+}
+
+.co-role-pill--owner {
+  background-color: rgba(0, 174, 255, 0.1);
+  border-color: rgba(0, 174, 255, 0.25);
+  color: #0284c7;
+}
+
+.co-role-pill--admin {
+  background-color: rgba(15, 23, 42, 0.05);
+  border-color: rgba(15, 23, 42, 0.14);
+  color: var(--co-text);
+}
+
+[data-theme="dark"] .co-role-pill--owner {
+  background-color: rgba(56, 189, 248, 0.15);
+  border-color: rgba(56, 189, 248, 0.3);
+  color: #38bdf8;
+}
+
+[data-theme="dark"] .co-role-pill--admin {
+  background-color: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.15);
+  color: #e2e8f0;
+}
+
+.co-role-select {
+  width: auto !important;
+  min-width: 102px;
+  height: 30px !important;
+  padding: 0 26px 0 10px !important;
+  font-size: 0.78rem !important;
+  border-radius: 6px !important;
+}
+
+.companies-page .co-btn-xs {
+  height: 30px !important;
+  padding: 0 10px !important;
+  font-size: 0.78rem !important;
+}
+
+.companies-page .co-btn-danger-ghost {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 30px;
+  padding: 0 10px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background-color: transparent;
+  color: var(--co-danger);
+  font-size: 0.78rem;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.companies-page .co-btn-danger-ghost:hover {
+  background-color: rgba(220, 38, 38, 0.08);
+  border-color: rgba(220, 38, 38, 0.2);
+}
+
+[data-theme="dark"] .companies-page .co-btn-danger-ghost:hover {
+  background-color: rgba(248, 113, 113, 0.14);
+  border-color: rgba(248, 113, 113, 0.28);
+}
+
+.co-visitor-team-list {
+  display: flex;
+  flex-direction: column;
+}
+
+.co-visitor-team-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 20px;
+  border-bottom: 1px solid var(--co-border);
+}
+
+.co-visitor-team-row:last-child {
+  border-bottom: 0;
+}
+
+.co-visitor-team-name {
+  font-size: 0.845rem;
+  font-weight: 500;
+  color: var(--co-text);
+}
+
+@media (max-width: 575.98px) {
+  .co-team-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .co-team-actions {
+    width: 100%;
+    justify-content: flex-end;
+  }
+}

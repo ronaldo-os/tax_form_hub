@@ -17,6 +17,8 @@ class User < ApplicationRecord
   # Associations
   belongs_to :company, optional: true
   has_many :companies
+  has_many :company_memberships, dependent: :destroy
+  has_many :member_companies, through: :company_memberships, source: :company
   has_many :networks, dependent: :destroy
   has_many :approved_networks, -> { where(status: "approved") }, class_name: "Network"
   has_many :pending_networks, -> { where(status: "pending") }, class_name: "Network"
@@ -75,6 +77,12 @@ class User < ApplicationRecord
   # Methods
   def display_name
     name.presence || email.to_s.split("@").first.tr("._-", " ").titleize
+  end
+
+  def accessible_companies
+    Company.active.where(user_id: id)
+           .or(Company.active.where(id: company_memberships.select(:company_id)))
+           .distinct
   end
 
   def superadmin?

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_14_064035) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_16_064724) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -90,6 +90,42 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_14_064035) do
     t.index ["anonymized"], name: "index_companies_on_anonymized"
     t.index ["slug"], name: "index_companies_on_slug", unique: true
     t.index ["user_id"], name: "index_companies_on_user_id"
+  end
+
+  create_table "company_invitations", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.bigint "invited_by_id"
+    t.bigint "accepted_by_id"
+    t.string "email", null: false
+    t.string "role", default: "member", null: false
+    t.string "status", default: "pending", null: false
+    t.string "token_digest"
+    t.datetime "expires_at", null: false
+    t.datetime "sent_at"
+    t.datetime "responded_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["accepted_by_id"], name: "index_company_invitations_on_accepted_by_id"
+    t.index ["company_id", "email"], name: "index_company_invitations_unique_pending", unique: true, where: "((status)::text = 'pending'::text)"
+    t.index ["company_id"], name: "index_company_invitations_on_company_id"
+    t.index ["email", "status"], name: "index_company_invitations_on_email_and_status"
+    t.index ["invited_by_id"], name: "index_company_invitations_on_invited_by_id"
+    t.index ["token_digest"], name: "index_company_invitations_on_token_digest", unique: true, where: "(token_digest IS NOT NULL)"
+  end
+
+  create_table "company_memberships", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.bigint "user_id", null: false
+    t.string "role", default: "member", null: false
+    t.bigint "invited_by_id"
+    t.datetime "joined_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["company_id", "role"], name: "index_company_memberships_on_company_id_and_role"
+    t.index ["company_id", "user_id"], name: "index_company_memberships_on_company_and_user", unique: true
+    t.index ["company_id"], name: "index_company_memberships_on_company_id"
+    t.index ["invited_by_id"], name: "index_company_memberships_on_invited_by_id"
+    t.index ["user_id"], name: "index_company_memberships_on_user_id"
   end
 
   create_table "credit_notes", force: :cascade do |t|
@@ -366,6 +402,12 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_14_064035) do
   add_foreign_key "activities", "companies"
   add_foreign_key "activities", "users"
   add_foreign_key "companies", "users"
+  add_foreign_key "company_invitations", "companies", on_delete: :cascade
+  add_foreign_key "company_invitations", "users", column: "accepted_by_id", on_delete: :nullify
+  add_foreign_key "company_invitations", "users", column: "invited_by_id", on_delete: :nullify
+  add_foreign_key "company_memberships", "companies", on_delete: :cascade
+  add_foreign_key "company_memberships", "users", column: "invited_by_id", on_delete: :nullify
+  add_foreign_key "company_memberships", "users", on_delete: :cascade
   add_foreign_key "credit_notes", "invoices"
   add_foreign_key "credit_notes", "users"
   add_foreign_key "credit_notes", "users", column: "created_by_user_id"

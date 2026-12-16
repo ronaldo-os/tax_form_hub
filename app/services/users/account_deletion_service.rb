@@ -305,6 +305,13 @@ module Users
         handle_owned_companies!(owned_company_ids)
 
         # 9. Remaining personal records
+        CompanyMembership.where(user_id: @user.id).delete_all
+        CompanyMembership.where(invited_by_id: @user.id).update_all(invited_by_id: nil)
+        CompanyInvitation.where(invited_by_id: @user.id).update_all(invited_by_id: nil)
+        CompanyInvitation.where(accepted_by_id: @user.id).update_all(accepted_by_id: nil)
+        if @user.email.present?
+          CompanyInvitation.where(email: @user.email.to_s.strip.downcase, status: "pending").delete_all
+        end
         Network.where(user_id: @user.id).delete_all
         Recommendation.where(user_id: @user.id).delete_all
 
@@ -599,6 +606,8 @@ module Users
 
       if deletable_company_ids.any?
         User.where(company_id: deletable_company_ids).update_all(company_id: nil)
+        CompanyInvitation.where(company_id: deletable_company_ids).delete_all
+        CompanyMembership.where(company_id: deletable_company_ids).delete_all
         Activity.where(company_id: deletable_company_ids).update_all(company_id: nil)
         TaxRate.where(company_id: deletable_company_ids).delete_all
         Unit.where(company_id: deletable_company_ids).delete_all

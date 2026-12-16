@@ -41,7 +41,7 @@
 
       <!-- Top Action Header Bar (Preserved Structure, Flat Restrained Surface) -->
       <div class="companies-header-bar d-flex justify-content-between align-items-center mb-4 flex-wrap gap-2">
-        <div class="d-flex align-items-center gap-2">
+        <div class="d-flex align-items-center gap-2 flex-wrap">
           <%= link_to session[:company_back_url] || root_path,
                       class: "btn btn-back co-btn-ghost d-inline-flex align-items-center gap-2",
                       data: { behavior: "back-button" } do %>
@@ -50,6 +50,31 @@
               <path d="m12 19-7-7 7-7"/>
             </svg>
             <span>Back</span>
+          <% end %>
+
+          <% if @companies.size > 1 %>
+            <div class="dropdown" id="company-switcher-dropdown">
+              <button class="btn co-btn-ghost dropdown-toggle d-inline-flex align-items-center gap-2"
+                      type="button"
+                      data-bs-toggle="dropdown"
+                      aria-expanded="false">
+                <span><%= @company.name.presence || "Switch Company" %></span>
+              </button>
+              <ul class="dropdown-menu co-switcher-menu">
+                <% @companies.each do |comp| %>
+                  <% comp_role = comp.role_for(current_user)&.capitalize %>
+                  <li>
+                    <%= link_to companies_path(id: comp.slug),
+                                class: "dropdown-item d-flex align-items-center justify-content-between gap-3 #{'active' if comp.id == @company.id}" do %>
+                      <span class="text-truncate"><%= comp.name %></span>
+                      <% if comp_role.present? %>
+                        <span class="co-switcher-role"><%= comp_role %></span>
+                      <% end %>
+                    <% end %>
+                  </li>
+                <% end %>
+              </ul>
+            </div>
           <% end %>
         </div>
 
@@ -62,17 +87,25 @@
             <span>View As Visitor</span>
           <% end %>
 
-          <%= f.button type: "submit",
-                       form: "company-form",
-                       class: "btn btn-primary co-btn-primary d-inline-flex align-items-center gap-2 update-company-btn",
-                       id: "update-company-btn-top" do %>
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <path d="M20 6 9 17l-5-5"/>
-            </svg>
-            <span>Save Changes</span>
+          <% if @can_edit_company %>
+            <%= f.button type: "submit",
+                         form: "company-form",
+                         class: "btn btn-primary co-btn-primary d-inline-flex align-items-center gap-2 update-company-btn",
+                         id: "update-company-btn-top" do %>
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M20 6 9 17l-5-5"/>
+              </svg>
+              <span>Save Changes</span>
+            <% end %>
           <% end %>
         </div>
       </div>
+
+      <% unless @can_edit_company %>
+        <div class="co-readonly-banner mb-4" id="company-member-readonly-banner" role="status">
+          You are viewing <strong><%= @company.name %></strong> as <strong><%= @current_membership&.role_label || "Member" %></strong>. Only the company owner can edit profile details.
+        </div>
+      <% end %>
 
       <!-- Preserved 2-Column Layout: Left Preview Sidebar (3-4 cols) + Right Form Cards (8-9 cols) -->
       <div class="row g-4">
@@ -121,29 +154,33 @@
                     </div>
                   <% end %>
 
-                  <label for="profile_image_input" class="profile-camera-btn" title="Change photo">
-                    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                      <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
-                      <circle cx="12" cy="13" r="3"/>
-                    </svg>
-                  </label>
+                  <% if @can_edit_company %>
+                    <label for="profile_image_input" class="profile-camera-btn" title="Change photo">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
+                        <circle cx="12" cy="13" r="3"/>
+                      </svg>
+                    </label>
 
-                  <%= f.file_field :profile_image,
-                        accept: "image/jpeg,image/png,image/gif,image/webp",
-                        id: "profile_image_input",
-                        class: "visually-hidden" %>
+                    <%= f.file_field :profile_image,
+                          accept: "image/jpeg,image/png,image/gif,image/webp",
+                          id: "profile_image_input",
+                          class: "visually-hidden" %>
+                  <% end %>
                 </div>
 
-                <div class="mt-2 d-flex align-items-center justify-content-center gap-2 flex-wrap">
-                  <label for="profile_image_input" class="co-inline-action-link mb-0">
-                    Change photo
-                  </label>
-                  <button type="button"
-                          id="remove_company_image_btn"
-                          class="co-inline-remove-link <%= 'd-none' unless has_attached_image %>">
-                    Remove
-                  </button>
-                </div>
+                <% if @can_edit_company %>
+                  <div class="mt-2 d-flex align-items-center justify-content-center gap-2 flex-wrap">
+                    <label for="profile_image_input" class="co-inline-action-link mb-0">
+                      Change photo
+                    </label>
+                    <button type="button"
+                            id="remove_company_image_btn"
+                            class="co-inline-remove-link <%= 'd-none' unless has_attached_image %>">
+                      Remove
+                    </button>
+                  </div>
+                <% end %>
 
                 <% logo_error = @company.errors[:profile_image].first %>
                 <div id="avatar_error_msg"
@@ -207,6 +244,18 @@
                     </svg>
                     <span id="company_location_text" class="co-meta-value"><%= location_summary %></span>
                   </li>
+                  <li class="co-meta-row">
+                    <svg class="co-meta-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+                      <circle cx="9" cy="7" r="4"/>
+                      <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+                      <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+                    </svg>
+                    <a href="#company-team-section" class="co-link-subtle co-meta-value tabular-nums">
+                      <% member_total = Array(@company_memberships).size %>
+                      <%= member_total %> <%= member_total == 1 ? "team member" : "team members" %>
+                    </a>
+                  </li>
                 </ul>
               </div>
 
@@ -252,6 +301,7 @@
 
         <!-- Right Main Column: Company Information + Company Identifiers Cards -->
         <div class="col-lg-8 col-xl-9">
+          <fieldset class="border-0 p-0 m-0" <%= "disabled" unless @can_edit_company %>>
           <!-- Card 1: Company Information -->
           <div class="card co-card mb-4">
             <div class="co-card-header">
@@ -397,9 +447,17 @@
               </div>
             </div>
           </div>
+          </fieldset>
         </div>
       </div>
     <% end %>
+
+    <!-- Team Members & Invitations (Outside #company-form so invite/role/remove forms never nest) -->
+    <div class="row g-4">
+      <div class="offset-lg-4 col-lg-8 offset-xl-3 col-xl-9">
+        <%= render "companies/partials/team_management" %>
+      </div>
+    </div>
   </div>
 </div>
 
