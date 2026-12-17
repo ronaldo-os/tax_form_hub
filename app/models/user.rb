@@ -98,12 +98,18 @@ class User < ApplicationRecord
     @unread_notifications_count ||= unread_notifications.count
   end
 
+  def unread_invoice_messages_count
+    @unread_invoice_messages_count ||= unread_notifications.where(action: "invoice_message").count
+  end
+
   def reset_unread_notifications_count!
     @unread_notifications_count = nil
+    @unread_invoice_messages_count = nil
   end
 
   def reload(options = nil)
     @unread_notifications_count = nil
+    @unread_invoice_messages_count = nil
     super
   end
 

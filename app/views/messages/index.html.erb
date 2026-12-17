@@ -1,0 +1,215 @@
+<% content_for :page_title, "Messages" %>
+<% content_for :stylesheets do %>
+  <%= stylesheet_link_tag "messages", media: "all" %>
+<% end %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+
+<%
+  today = Time.current.in_time_zone.to_date
+  yesterday = today - 1.day
+
+  format_thread_time = lambda do |time|
+    return "" unless time.present?
+    local = time.in_time_zone
+    if local.to_date == today
+      local.strftime("%-I:%M %p")
+    elsif local.to_date == yesterday
+      "Yesterday"
+    elsif local.year == today.year
+      local.strftime("%b %-d")
+    else
+      local.strftime("%b %-d, %Y")
+    end
+  end
+
+  status_label_for = lambda do |status|
+    case status.to_s
+    when "partially_paid" then "Partially Paid"
+    when ""               then nil
+    else status.to_s.titleize
+    end
+  end
+%>
+
+<div class="messages-inbox-page container-fluid px-3 px-md-4 py-4">
+  <div class="messages-inbox-shell">
+    <!-- Top Header Row -->
+    <div class="messages-top-bar d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
+      <div class="d-flex align-items-center gap-2">
+        <%= link_to session[:messages_back_url] || root_path,
+                    class: "btn btn-back msg-btn-ghost d-inline-flex align-items-center gap-2",
+                    data: { behavior: "back-button" } do %>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 12H5"/>
+            <path d="m12 19-7-7 7-7"/>
+          </svg>
+          <span>Back</span>
+        <% end %>
+      </div>
+
+      <div class="messages-top-meta tabular-nums">
+        <span><%= @counts[:all] %> <%= @counts[:all] == 1 ? "conversation" : "conversations" %></span>
+        <% if @counts[:unread] > 0 %>
+          <span class="mx-1">·</span>
+          <span class="messages-unread-summary"><%= @counts[:unread] %> unread</span>
+        <% end %>
+      </div>
+    </div>
+
+    <!-- Unified Minimalist Inbox Card -->
+    <div class="card msg-inbox-card" id="messages_inbox_card">
+      <!-- Filter Tabs & Search Toolbar -->
+      <div class="msg-inbox-toolbar">
+        <div class="msg-filter-tabs" role="tablist" aria-label="Filter Conversations">
+          <%
+            tabs = [
+              { key: "all",       label: "All",       count: @counts[:all] },
+              { key: "unread",    label: "Unread",    count: @counts[:unread] },
+              { key: "sales",     label: "Sales",     count: @counts[:sales] },
+              { key: "purchases", label: "Purchases", count: @counts[:purchases] }
+            ]
+          %>
+          <% tabs.each do |tab| %>
+            <% active = (@filter == tab[:key]) %>
+            <%= link_to messages_path(filter: (tab[:key] == "all" ? nil : tab[:key]), q: @query.presence),
+                        class: "msg-filter-tab #{'is-active' if active}",
+                        role: "tab",
+                        aria: { selected: active ? "true" : "false" } do %>
+              <span><%= tab[:label] %></span>
+              <% if tab[:count] > 0 || tab[:key] == "all" %>
+                <span class="msg-filter-count tabular-nums <%= 'is-unread' if tab[:key] == 'unread' && tab[:count] > 0 %>"><%= tab[:count] %></span>
+              <% end %>
+            <% end %>
+          <% end %>
+        </div>
+
+        <%= form_with url: messages_path, method: :get, local: true, html: { class: "msg-search-form", id: "messages_search_form" } do %>
+          <% if @filter != "all" %>
+            <%= hidden_field_tag :filter, @filter %>
+          <% end %>
+          <label for="messages_search_input" class="visually-hidden">Search Messages</label>
+          <div class="msg-search-input-wrap">
+            <svg class="msg-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input type="search"
+                   name="q"
+                   id="messages_search_input"
+                   value="<%= @query %>"
+                   class="form-control msg-search-input"
+                   placeholder="Search company, invoice #, or message..."
+                   autocomplete="off">
+            <% if @query.present? %>
+              <%= link_to messages_path(filter: (@filter == "all" ? nil : @filter)),
+                          class: "msg-search-clear",
+                          aria: { label: "Clear Search" },
+                          title: "Clear search" do %>
+                ×
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+
+      <!-- Conversations List -->
+      <% if @threads.any? %>
+        <div class="msg-thread-list" id="messages_threads_list">
+          <% @threads.each do |thread| %>
+            <%
+              inv = thread.invoice
+              unread = thread.unread_count.positive?
+              status_label = status_label_for.call(inv.status)
+              company_logo_attached = thread.counterparty_company&.profile_image&.attached? &&
+                                      thread.counterparty_company.profile_image.attachment&.persisted?
+              conversation_url = invoice_path(inv, open_conversation: "true", anchor: "invoice_conversation_section")
+            %>
+            <%= link_to conversation_url,
+                        class: "msg-thread-row #{'is-unread' if unread}",
+                        id: "message_thread_invoice_#{inv.id}",
+                        data: { turbo: false } do %>
+              <div class="msg-thread-avatar-wrap">
+                <% if company_logo_attached %>
+                  <%= image_tag url_for(thread.counterparty_company.profile_image),
+                        alt: thread.counterparty_name,
+                        class: "msg-thread-avatar-img",
+                        loading: "lazy" %>
+                <% else %>
+                  <div class="msg-thread-avatar" aria-hidden="true"><%= thread.counterparty_initials %></div>
+                <% end %>
+                <% if unread %>
+                  <span class="msg-unread-dot" aria-label="Unread messages"></span>
+                <% end %>
+              </div>
+
+              <div class="msg-thread-body">
+                <div class="msg-thread-top-line">
+                  <span class="msg-thread-peer text-truncate"><%= thread.counterparty_name %></span>
+                  <span class="msg-invoice-ref tabular-nums">
+                    <%= thread.doc_type_label %><%= inv.invoice_number.present? ? " ##{inv.invoice_number}" : "" %>
+                  </span>
+                  <% if status_label.present? %>
+                    <span class="msg-status-pill msg-status-pill--<%= inv.status %>"><%= status_label %></span>
+                  <% end %>
+                  <% if thread.counterparty_tombstoned %>
+                    <span class="msg-status-pill msg-status-pill--locked">Closed</span>
+                  <% end %>
+                </div>
+
+                <div class="msg-thread-preview">
+                  <% if thread.last_message_has_attachments %>
+                    <svg class="msg-attachment-icon" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M21.44 11.05l-8.49 8.49a5.5 5.5 0 01-7.78-7.78l8.49-8.49a3.5 3.5 0 014.95 4.95l-8.49 8.49a1.5 1.5 0 01-2.12-2.12l7.78-7.78"/>
+                    </svg>
+                  <% end %>
+                  <span class="text-truncate"><%= thread.last_message_preview %></span>
+                </div>
+              </div>
+
+              <div class="msg-thread-right">
+                <time class="msg-thread-time tabular-nums"
+                      datetime="<%= thread.last_message_at&.iso8601 %>"
+                      title="<%= thread.last_message_at&.in_time_zone&.strftime('%b %-d, %Y · %-I:%M %p') %>">
+                  <%= format_thread_time.call(thread.last_message_at) %>
+                </time>
+                <div class="msg-thread-meta-bottom">
+                  <% if unread %>
+                    <span class="msg-unread-badge tabular-nums"><%= thread.unread_count %></span>
+                  <% else %>
+                    <span class="msg-count-text tabular-nums"><%= thread.message_count %> <%= thread.message_count == 1 ? "msg" : "msgs" %></span>
+                  <% end %>
+                  <svg class="msg-chevron" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <path d="m9 18 6-6-6-6"/>
+                  </svg>
+                </div>
+              </div>
+            <% end %>
+          <% end %>
+        </div>
+      <% else %>
+        <div class="msg-empty-state" id="messages_empty_state">
+          <div class="msg-empty-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+            </svg>
+          </div>
+          <% if @query.present? || @filter != "all" %>
+            <h2 class="msg-empty-title">No matching conversations</h2>
+            <p class="msg-empty-copy">
+              Try a different search term or switch back to all conversations.
+            </p>
+            <%= link_to "Clear Filters", messages_path, class: "msg-btn-ghost mt-2" %>
+          <% else %>
+            <h2 class="msg-empty-title">No messages yet</h2>
+            <p class="msg-empty-copy">
+              When you or a partner send a message on an invoice, the conversation will appear here.
+            </p>
+            <%= link_to "Go to Invoices", invoices_path, class: "msg-btn-primary mt-2" %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>

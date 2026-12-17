@@ -699,6 +699,9 @@ export function getActiveNavItemKey(pathname) {
   if (path.startsWith('/networks')) {
     return 'networks';
   }
+  if (path.startsWith('/messages')) {
+    return 'messages';
+  }
   if (path.startsWith('/notifications')) {
     return 'notifications';
   }

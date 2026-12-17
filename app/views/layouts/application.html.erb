@@ -144,6 +144,20 @@
             <% end %>
           </li>
 
+          <li data-nav-item="messages" class="<%= 'app-active' if request.path.starts_with?(messages_path) %>">
+            <%= link_to messages_path do %>
+              <div class="app-icon position-relative">
+                <i class="fa-solid fa-comments fa-fw z-1"></i>
+              </div>
+              <div class="app-text d-flex align-items-center justify-content-between flex-grow-1">
+                <span>Messages</span>
+                <% if (msg_cnt = current_user&.unread_invoice_messages_count.to_i) > 0 %>
+                  <span class="badge bg-primary rounded-pill fs-9 ms-auto me-2"><%= msg_cnt > 99 ? '99+' : msg_cnt %></span>
+                <% end %>
+              </div>
+            <% end %>
+          </li>
+
           <li data-nav-item="notifications" class="<%= 'app-active' if request.path.starts_with?(notifications_path) %>">
             <%= link_to notifications_path do %>
               <div class="app-icon position-relative">
@@ -330,6 +344,19 @@
                 <div>
                   <div class="fw-semibold text-main">Invoices</div>
                   <small class="text-muted">Manage sales, purchases, quotes & credit notes</small>
+                </div>
+              </div>
+              <span class="badge bg-light text-muted">Jump to</span>
+            </a>
+
+            <a href="<%= messages_path %>" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between px-4 py-3 border-bottom-0 command-item">
+              <div class="d-flex align-items-center gap-3">
+                <div class="icon-square bg-primary-subtle text-primary rounded-3 p-2 d-flex align-items-center justify-content-center" style="width:38px;height:38px;">
+                  <i class="fa-solid fa-comments fs-5"></i>
+                </div>
+                <div>
+                  <div class="fw-semibold text-main">Messages</div>
+                  <small class="text-muted">View all invoice conversations</small>
                 </div>
               </div>
               <span class="badge bg-light text-muted">Jump to</span>

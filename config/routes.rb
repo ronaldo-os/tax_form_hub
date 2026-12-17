@@ -99,6 +99,8 @@ Rails.application.routes.draw do
 
 
 
+  resources :messages, only: [:index]
+
   resources :notifications, only: [:index] do
     collection do
       post :mark_all_as_read

@@ -136,6 +136,14 @@ class InvoicesController < ApplicationController
     @tax_representative_location_id = @invoice.tax_representative_location
     @invoice_messages = @invoice.conversation_messages
 
+    if params[:open_conversation].to_s == "true"
+      marked = current_user.notifications
+                           .unread
+                           .where(action: "invoice_message", notifiable_type: "Invoice", notifiable_id: @invoice.id)
+                           .update_all(read_at: Time.current, updated_at: Time.current)
+      current_user.reset_unread_notifications_count! if marked.positive?
+    end
+
     respond_to do |format|
       format.html
       format.json { render json: @invoice.as_json(include: :recipient_company) }
