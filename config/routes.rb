@@ -100,6 +100,20 @@ Rails.application.routes.draw do
 
 
   resources :messages, only: [:index]
+  scope path: "messages" do
+    resources :announcements,
+              controller: "company_announcements",
+              as: :company_announcements,
+              only: [:index, :create, :edit, :update, :destroy] do
+      collection do
+        post :mark_all_read
+      end
+      member do
+        patch :toggle_pin
+        patch :mark_read
+      end
+    end
+  end
 
   resources :notifications, only: [:index] do
     collection do

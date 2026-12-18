@@ -19,5 +19,22 @@ class MessagesController < ApplicationController
     )
     @threads = result[:threads]
     @counts = result[:counts]
+
+    visible_announcements_scope = CompanyAnnouncement.visible_to(current_user)
+    @total_announcements_count = visible_announcements_scope.count
+    @recent_announcements = visible_announcements_scope
+                              .includes(:company)
+                              .ordered_feed
+                              .limit(3)
+                              .to_a
+    recent_ids = @recent_announcements.map(&:id)
+    @read_announcement_ids = if recent_ids.any?
+                               CompanyAnnouncementRead.where(user_id: current_user.id, company_announcement_id: recent_ids)
+                                                      .pluck(:company_announcement_id)
+                                                      .to_set
+                             else
+                               Set.new
+                             end
+    @can_manage_announcements = current_user.manageable_companies.exists?
   end
 end

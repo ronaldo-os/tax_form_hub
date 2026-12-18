@@ -210,6 +210,27 @@ class NotificationService
       )
     end
 
+    def notify_company_announcement_published(announcement)
+      return unless announcement&.company && !announcement.company.tombstoned?
+
+      company_name = announcement.company.name
+      title_prefix = announcement.category == "urgent" ? "Important Announcement" : "New Announcement"
+      preview = announcement.body.to_s.squish.truncate(100)
+
+      announcement.recipient_users.find_each do |recipient_user|
+        notify(
+          recipient: recipient_user,
+          actor: announcement.author,
+          notifiable: announcement,
+          category: :system,
+          action: "company_announcement_published",
+          title: "#{title_prefix} from #{company_name}",
+          message: "#{announcement.title} — #{preview}",
+          target_url: "/messages/announcements#company_announcement_#{announcement.id}"
+        )
+      end
+    end
+
     def notify_invoice_sent(invoice, recipient_user, actor = nil)
       return unless recipient_user
 

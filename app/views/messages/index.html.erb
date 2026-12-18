@@ -35,20 +35,7 @@
 
 <div class="messages-inbox-page container-fluid px-3 px-md-4 py-4">
   <div class="messages-inbox-shell">
-    <!-- Top Header Row -->
-    <div class="messages-top-bar d-flex align-items-center justify-content-between flex-wrap gap-2 mb-3">
-      <div class="d-flex align-items-center gap-2">
-        <%= link_to session[:messages_back_url] || root_path,
-                    class: "btn btn-back msg-btn-ghost d-inline-flex align-items-center gap-2",
-                    data: { behavior: "back-button" } do %>
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M19 12H5"/>
-            <path d="m12 19-7-7 7-7"/>
-          </svg>
-          <span>Back</span>
-        <% end %>
-      </div>
-
+    <%= render "messages/subnav", active_section: :conversations do %>
       <div class="messages-top-meta tabular-nums">
         <span><%= @counts[:all] %> <%= @counts[:all] == 1 ? "conversation" : "conversations" %></span>
         <% if @counts[:unread] > 0 %>
@@ -56,7 +43,70 @@
           <span class="messages-unread-summary"><%= @counts[:unread] %> unread</span>
         <% end %>
       </div>
-    </div>
+    <% end %>
+
+    <% if @recent_announcements.present? || @can_manage_announcements %>
+      <div class="card msg-inbox-card msg-announcements-strip mb-3" id="messages_announcements_strip">
+        <div class="msg-announcements-strip-header">
+          <div class="d-flex align-items-center gap-2 min-w-0">
+            <svg class="msg-strip-icon" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m3 11 18-5v12L3 14v-3z"/>
+              <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>
+            </svg>
+            <h2 class="msg-strip-title mb-0">Company Announcements</h2>
+            <% if @total_announcements_count.to_i > 0 %>
+              <span class="msg-filter-count tabular-nums"><%= @total_announcements_count %></span>
+            <% end %>
+          </div>
+
+          <div class="d-flex align-items-center gap-2">
+            <% if @can_manage_announcements %>
+              <%= link_to "Manage",
+                          company_announcements_path(manage: "1"),
+                          class: "ann-action-btn",
+                          id: "messages_manage_announcements_link" %>
+            <% end %>
+            <%= link_to "View All",
+                        company_announcements_path,
+                        class: "ann-action-btn",
+                        id: "messages_view_all_announcements_link" %>
+          </div>
+        </div>
+
+        <% if @recent_announcements.present? %>
+          <div class="msg-strip-list">
+            <% @recent_announcements.each do |ann| %>
+              <% unread_ann = !@read_announcement_ids.include?(ann.id) %>
+              <%= link_to company_announcements_path(anchor: "company_announcement_#{ann.id}"),
+                          class: "msg-strip-row #{'is-unread' if unread_ann}",
+                          id: "messages_strip_announcement_#{ann.id}" do %>
+                <div class="d-flex align-items-center gap-2 min-w-0 flex-grow-1">
+                  <% if unread_ann %>
+                    <span class="msg-strip-unread-dot" aria-label="Unread"></span>
+                  <% end %>
+                  <% if ann.pinned? %>
+                    <span class="ann-badge ann-badge--pinned">Pinned</span>
+                  <% end %>
+                  <span class="msg-strip-company"><%= ann.company&.name %></span>
+                  <span class="text-muted">·</span>
+                  <span class="msg-strip-item-title text-truncate"><%= ann.title %></span>
+                </div>
+                <time class="msg-strip-time tabular-nums" datetime="<%= ann.published_at.iso8601 %>">
+                  <%= format_thread_time.call(ann.published_at) %>
+                </time>
+              <% end %>
+            <% end %>
+          </div>
+        <% else %>
+          <div class="msg-strip-empty">
+            <span>No company announcements published yet.</span>
+            <%= link_to "Publish an announcement →",
+                        company_announcements_path(manage: "1"),
+                        class: "msg-strip-cta" %>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
 
     <!-- Unified Minimalist Inbox Card -->
     <div class="card msg-inbox-card" id="messages_inbox_card">

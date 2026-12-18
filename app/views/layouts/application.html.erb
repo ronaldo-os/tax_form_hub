@@ -151,7 +151,7 @@
               </div>
               <div class="app-text d-flex align-items-center justify-content-between flex-grow-1">
                 <span>Messages</span>
-                <% if (msg_cnt = current_user&.unread_invoice_messages_count.to_i) > 0 %>
+                <% if (msg_cnt = current_user&.unread_messages_hub_count.to_i) > 0 %>
                   <span class="badge bg-primary rounded-pill fs-9 ms-auto me-2"><%= msg_cnt > 99 ? '99+' : msg_cnt %></span>
                 <% end %>
               </div>
@@ -357,6 +357,19 @@
                 <div>
                   <div class="fw-semibold text-main">Messages</div>
                   <small class="text-muted">View all invoice conversations</small>
+                </div>
+              </div>
+              <span class="badge bg-light text-muted">Jump to</span>
+            </a>
+
+            <a href="<%= company_announcements_path %>" class="list-group-item list-group-item-action d-flex align-items-center justify-content-between px-4 py-3 border-bottom-0 command-item">
+              <div class="d-flex align-items-center gap-3">
+                <div class="icon-square bg-primary-subtle text-primary rounded-3 p-2 d-flex align-items-center justify-content-center" style="width:38px;height:38px;">
+                  <i class="fa-solid fa-bullhorn fs-5"></i>
+                </div>
+                <div>
+                  <div class="fw-semibold text-main">Announcements</div>
+                  <small class="text-muted">Company and partner announcements</small>
                 </div>
               </div>
               <span class="badge bg-light text-muted">Jump to</span>

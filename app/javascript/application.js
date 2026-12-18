@@ -1627,6 +1627,33 @@ document.addEventListener('click', function (e) {
   }
 });
 
+// Unobtrusive Announcement Composer Toggle on /messages/announcements
+document.addEventListener('click', function (e) {
+  const toggleBtn = e.target.closest('[data-toggle-announcement-composer], [data-open-announcement-composer]');
+  if (toggleBtn) {
+    const composer = document.getElementById('new_announcement_composer');
+    if (composer) {
+      e.preventDefault();
+      const shouldOpen = toggleBtn.hasAttribute('data-open-announcement-composer') || composer.classList.contains('d-none');
+      composer.classList.toggle('d-none', !shouldOpen);
+      if (shouldOpen) {
+        const titleInput = document.getElementById('announcement_title');
+        if (titleInput) titleInput.focus();
+      }
+    }
+    return;
+  }
+
+  const closeBtn = e.target.closest('[data-close-announcement-composer]');
+  if (closeBtn) {
+    const box = document.getElementById('new_announcement_composer');
+    if (box) {
+      e.preventDefault();
+      box.classList.add('d-none');
+    }
+  }
+});
+
 
 
 

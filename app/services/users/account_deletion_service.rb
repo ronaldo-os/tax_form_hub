@@ -305,6 +305,12 @@ module Users
         handle_owned_companies!(owned_company_ids)
 
         # 9. Remaining personal records
+        CompanyAnnouncementRead.where(user_id: @user.id).delete_all
+        CompanyAnnouncement.where(author_id: @user.id).update_all(
+          author_id: nil,
+          author_name: ANONYMIZED_USER_NAME,
+          updated_at: Time.current
+        )
         CompanyMembership.where(user_id: @user.id).delete_all
         CompanyMembership.where(invited_by_id: @user.id).update_all(invited_by_id: nil)
         CompanyInvitation.where(invited_by_id: @user.id).update_all(invited_by_id: nil)
@@ -606,6 +612,7 @@ module Users
 
       if deletable_company_ids.any?
         User.where(company_id: deletable_company_ids).update_all(company_id: nil)
+        CompanyAnnouncement.where(company_id: deletable_company_ids).delete_all
         CompanyInvitation.where(company_id: deletable_company_ids).delete_all
         CompanyMembership.where(company_id: deletable_company_ids).delete_all
         Activity.where(company_id: deletable_company_ids).update_all(company_id: nil)

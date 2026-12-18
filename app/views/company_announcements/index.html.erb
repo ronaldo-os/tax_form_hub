@@ -1,0 +1,358 @@
+<% content_for :page_title, @manage_mode ? "Manage Announcements" : "Announcements" %>
+<% content_for :stylesheets do %>
+  <%= stylesheet_link_tag "messages", media: "all" %>
+<% end %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+
+<%
+  can_publish = @manageable_companies.any?
+  subnav_active = @manage_mode ? :manage_announcements : :announcements
+  initials_for = lambda do |name|
+    words = name.to_s.scan(/[[:alnum:]]+/)
+    if words.size >= 2
+      "#{words[0][0]}#{words[1][0]}".upcase
+    elsif words.size == 1
+      words[0][0, 2].upcase
+    else
+      "CO"
+    end
+  end
+%>
+
+<div class="messages-inbox-page container-fluid px-3 px-md-4 py-4">
+  <div class="messages-inbox-shell">
+    <%= render "messages/subnav", active_section: subnav_active do %>
+      <% if !@manage_mode && @counts[:unread] > 0 %>
+        <%= button_to mark_all_read_company_announcements_path(filter: (@filter == "all" ? nil : @filter), q: @query.presence),
+              method: :post,
+              id: "mark_all_announcements_read_btn",
+              class: "msg-btn-ghost",
+              form: { class: "m-0", data: { turbo: false } } do %>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M20 6 9 17l-5-5"/>
+          </svg>
+          <span>Mark All Read</span>
+        <% end %>
+      <% end %>
+
+      <% if can_publish && !@manage_mode %>
+        <%= link_to company_announcements_path(new: (@open_composer ? nil : "1"), company_id: @selected_company&.slug),
+                    id: "toggle_new_announcement_btn",
+                    class: "msg-btn-primary d-inline-flex align-items-center gap-2",
+                    data: { toggle_announcement_composer: "true", turbo: false } do %>
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 5v14"/>
+            <path d="M5 12h14"/>
+          </svg>
+          <span>New Announcement</span>
+        <% end %>
+      <% end %>
+    <% end %>
+
+    <% if can_publish %>
+      <!-- New Announcement Composer (Always visible in Manage Announcements mode; toggleable on Announcements feed) -->
+      <div class="card msg-inbox-card ann-composer-card mb-3 <%= 'd-none' unless @open_composer %>"
+           id="new_announcement_composer">
+        <div class="ann-composer-header">
+          <div class="d-flex align-items-center gap-2">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="m3 11 18-5v12L3 14v-3z"/>
+              <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>
+            </svg>
+            <h2 class="ann-composer-title mb-0">Publish Company Announcement</h2>
+          </div>
+          <% if @manage_mode && @selected_company.present? && @manageable_companies.size == 1 %>
+            <span class="ann-badge ann-badge--audience"><%= @selected_company.name %></span>
+          <% end %>
+        </div>
+
+        <div class="card-body p-3 p-md-4">
+          <%= form_with url: company_announcements_path(manage: (@manage_mode ? "1" : nil), company_filter: @company_filter_slug),
+                        scope: :company_announcement,
+                        method: :post,
+                        local: true,
+                        html: { id: "new_company_announcement_form", data: { turbo: false } } do |f| %>
+            <% if @manageable_companies.size > 1 %>
+              <div class="mb-3">
+                <%= f.label :company_id, "Company", class: "form-label ann-label", for: "announcement_company_id" %>
+                <%= f.select :company_id,
+                      @manageable_companies.map { |c| [ c.name, c.id ] },
+                      { selected: @selected_company&.id },
+                      { id: "announcement_company_id", class: "form-select ann-input" } %>
+              </div>
+            <% elsif @selected_company.present? %>
+              <%= f.hidden_field :company_id, value: @selected_company.id %>
+            <% end %>
+
+            <div class="row g-3 mb-3">
+              <div class="col-md-6">
+                <%= f.label :title, "Title", class: "form-label ann-label", for: "announcement_title" %>
+                <%= f.text_field :title,
+                      id: "announcement_title",
+                      class: "form-control ann-input",
+                      maxlength: CompanyAnnouncement::MAX_TITLE_LENGTH,
+                      placeholder: "e.g., Q4 BIR Form 2307 Submission Cutoff",
+                      required: true %>
+              </div>
+
+              <div class="col-sm-6 col-md-3">
+                <%= f.label :audience, "Audience", class: "form-label ann-label", for: "announcement_audience" %>
+                <%= f.select :audience,
+                      CompanyAnnouncement::AUDIENCES.map { |k| [ CompanyAnnouncement::AUDIENCE_LABELS[k], k ] },
+                      { selected: "team" },
+                      { id: "announcement_audience", class: "form-select ann-input" } %>
+              </div>
+
+              <div class="col-sm-6 col-md-3">
+                <%= f.label :category, "Category", class: "form-label ann-label", for: "announcement_category" %>
+                <%= f.select :category,
+                      CompanyAnnouncement::CATEGORIES.map { |k| [ CompanyAnnouncement::CATEGORY_LABELS[k], k ] },
+                      { selected: "general" },
+                      { id: "announcement_category", class: "form-select ann-input" } %>
+              </div>
+            </div>
+
+            <div class="mb-3">
+              <%= f.label :body, "Announcement Details", class: "form-label ann-label", for: "announcement_body" %>
+              <%= f.text_area :body,
+                    id: "announcement_body",
+                    class: "form-control ann-input ann-textarea",
+                    rows: 4,
+                    maxlength: CompanyAnnouncement::MAX_BODY_LENGTH,
+                    placeholder: "Write clear details for your team or connected network partners...",
+                    required: true %>
+            </div>
+
+            <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+              <div class="form-check m-0">
+                <%= f.check_box :pinned, { class: "form-check-input", id: "announcement_pinned" }, "1", "0" %>
+                <%= f.label :pinned, "Pin Announcement to Top", class: "form-check-label ann-check-label", for: "announcement_pinned" %>
+              </div>
+
+              <div class="d-flex align-items-center gap-2">
+                <% unless @manage_mode %>
+                  <%= link_to "Cancel",
+                              company_announcements_path,
+                              id: "cancel_new_announcement_btn",
+                              class: "msg-btn-ghost",
+                              data: { close_announcement_composer: "true", turbo: false } %>
+                <% end %>
+                <button type="submit" id="publish_announcement_btn" class="msg-btn-primary border-0">
+                  Publish Announcement
+                </button>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+
+    <!-- Announcements Feed / Company Management List Card -->
+    <div class="card msg-inbox-card" id="announcements_feed_card">
+      <div class="msg-inbox-toolbar">
+        <% if @manage_mode %>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="ann-manage-heading">Published Announcements</span>
+            <span class="msg-filter-count tabular-nums"><%= @counts[:all] %></span>
+            <% if @manageable_companies.size > 1 %>
+              <div class="msg-filter-tabs ms-1" role="tablist" aria-label="Filter Managed Companies">
+                <%= link_to company_announcements_path(manage: "1", q: @query.presence),
+                            class: "msg-filter-tab #{'is-active' if @company_filter_slug.blank?}" do %>
+                  <span>All Managed</span>
+                <% end %>
+                <% @manageable_companies.each do |comp| %>
+                  <%= link_to company_announcements_path(manage: "1", company_id: comp.slug, q: @query.presence),
+                              class: "msg-filter-tab #{'is-active' if @company_filter_slug == comp.slug}" do %>
+                    <span><%= comp.name %></span>
+                  <% end %>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
+        <% else %>
+          <div class="msg-filter-tabs" role="tablist" aria-label="Filter Announcements">
+            <%
+              tabs = [
+                { key: "all",      label: "All",        count: @counts[:all] },
+                { key: "unread",   label: "Unread",     count: @counts[:unread] },
+                { key: "company",  label: "My Company", count: @counts[:company] },
+                { key: "partners", label: "Partners",   count: @counts[:partners] },
+                { key: "pinned",   label: "Pinned",     count: @counts[:pinned] }
+              ]
+            %>
+            <% tabs.each do |tab| %>
+              <% active = (@filter == tab[:key]) %>
+              <%= link_to company_announcements_path(filter: (tab[:key] == "all" ? nil : tab[:key]), q: @query.presence),
+                          class: "msg-filter-tab #{'is-active' if active}",
+                          role: "tab",
+                          aria: { selected: active ? "true" : "false" } do %>
+                <span><%= tab[:label] %></span>
+                <% if tab[:count] > 0 || tab[:key] == "all" %>
+                  <span class="msg-filter-count tabular-nums <%= 'is-unread' if tab[:key] == 'unread' && tab[:count] > 0 %>"><%= tab[:count] %></span>
+                <% end %>
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
+
+        <%= form_with url: company_announcements_path, method: :get, local: true, html: { class: "msg-search-form", id: "announcements_search_form" } do %>
+          <% if @manage_mode %>
+            <%= hidden_field_tag :manage, "1" %>
+            <% if @company_filter_slug.present? %>
+              <%= hidden_field_tag :company_id, @company_filter_slug %>
+            <% end %>
+          <% elsif @filter != "all" %>
+            <%= hidden_field_tag :filter, @filter %>
+          <% end %>
+          <label for="announcements_search_input" class="visually-hidden">Search Announcements</label>
+          <div class="msg-search-input-wrap">
+            <svg class="msg-search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="8"/>
+              <path d="m21 21-4.3-4.3"/>
+            </svg>
+            <input type="search"
+                   name="q"
+                   id="announcements_search_input"
+                   value="<%= @query %>"
+                   class="form-control msg-search-input"
+                   placeholder="Search title, message, or company..."
+                   autocomplete="off">
+            <% if @query.present? %>
+              <%= link_to company_announcements_path(manage: (@manage_mode ? "1" : nil), company_id: @company_filter_slug, filter: (!@manage_mode && @filter != "all" ? @filter : nil)),
+                          class: "msg-search-clear",
+                          aria: { label: "Clear Search" },
+                          title: "Clear search" do %>
+                ×
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+
+      <% if @announcements.any? %>
+        <div class="ann-feed-list" id="company_announcements_list">
+          <% @announcements.each do |announcement| %>
+            <%
+              company = announcement.company
+              company_name = company&.name.presence || "Company"
+              has_logo = company&.profile_image&.attached? && company.profile_image.attachment&.persisted?
+              unread = !@manage_mode && !@read_announcement_ids.include?(announcement.id)
+              can_manage = announcement.manageable_by?(current_user)
+              is_own_company = @member_company_ids_set.include?(announcement.company_id)
+              reader_count = @manage_mode ? (@reader_counts_by_id[announcement.id].to_i) : nil
+            %>
+            <article class="ann-feed-item <%= 'is-unread' if unread %> <%= 'is-pinned' if announcement.pinned? %>"
+                     id="company_announcement_<%= announcement.id %>">
+              <div class="ann-item-header">
+                <div class="ann-item-company">
+                  <div class="msg-thread-avatar-wrap">
+                    <% if has_logo %>
+                      <%= image_tag url_for(company.profile_image),
+                            alt: company_name,
+                            class: "ann-company-avatar-img",
+                            loading: "lazy" %>
+                    <% else %>
+                      <div class="ann-company-avatar" aria-hidden="true"><%= initials_for.call(company_name) %></div>
+                    <% end %>
+                    <% if unread %>
+                      <span class="msg-unread-dot" aria-label="Unread announcement"></span>
+                    <% end %>
+                  </div>
+
+                  <div class="min-w-0">
+                    <div class="ann-meta-top">
+                      <span class="ann-company-name"><%= company_name %></span>
+                      <span class="ann-badge ann-badge--category-<%= announcement.category %>"><%= announcement.category_label %></span>
+                      <span class="ann-badge ann-badge--audience"><%= (@manage_mode || is_own_company) ? announcement.audience_label : "Partner Update" %></span>
+                      <% if announcement.pinned? %>
+                        <span class="ann-badge ann-badge--pinned">Pinned</span>
+                      <% end %>
+                    </div>
+                    <div class="ann-meta-sub">
+                      <span>Posted by <%= announcement.display_author_name %></span>
+                      <span class="mx-1">·</span>
+                      <time class="tabular-nums" datetime="<%= announcement.published_at.iso8601 %>">
+                        <%= announcement.published_at.in_time_zone.strftime("%b %-d, %Y · %-I:%M %p") %>
+                      </time>
+                      <% if @manage_mode %>
+                        <span class="mx-1">·</span>
+                        <span class="tabular-nums"><%= reader_count %> <%= reader_count == 1 ? "read" : "reads" %></span>
+                      <% end %>
+                    </div>
+                  </div>
+                </div>
+
+                <div class="ann-item-actions">
+                  <% if unread %>
+                    <%= button_to mark_read_company_announcement_path(announcement, filter: (@filter == "all" ? nil : @filter), q: @query.presence),
+                          method: :patch,
+                          class: "ann-action-btn",
+                          form: { class: "m-0", data: { turbo: false } } do %>
+                      Mark Read
+                    <% end %>
+                  <% end %>
+
+                  <% if can_manage %>
+                    <%= button_to toggle_pin_company_announcement_path(announcement, manage: (@manage_mode ? "1" : nil), company_filter: @company_filter_slug),
+                          method: :patch,
+                          class: "ann-action-btn",
+                          form: { class: "m-0", data: { turbo: false } } do %>
+                      <%= announcement.pinned? ? "Unpin" : "Pin" %>
+                    <% end %>
+
+                    <%= link_to "Edit",
+                                edit_company_announcement_path(announcement, manage: (@manage_mode ? "1" : nil)),
+                                class: "ann-action-btn" %>
+
+                    <%= button_to company_announcement_path(announcement, manage: (@manage_mode ? "1" : nil), company_filter: @company_filter_slug),
+                          method: :delete,
+                          class: "ann-action-btn ann-action-btn--danger",
+                          form: { class: "m-0", data: { turbo: false } } do %>
+                      Delete
+                    <% end %>
+                  <% end %>
+                </div>
+              </div>
+
+              <h3 class="ann-item-title"><%= announcement.title %></h3>
+              <div class="ann-item-body"><%= announcement.body %></div>
+            </article>
+          <% end %>
+        </div>
+      <% else %>
+        <div class="msg-empty-state" id="announcements_empty_state">
+          <div class="msg-empty-icon" aria-hidden="true">
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+              <path d="m3 11 18-5v12L3 14v-3z"/>
+              <path d="M11.6 16.8a3 3 0 1 1-5.8-1.6"/>
+            </svg>
+          </div>
+          <% if @query.present? || (!@manage_mode && @filter != "all") %>
+            <h2 class="msg-empty-title">No matching announcements</h2>
+            <p class="msg-empty-copy">
+              Try clearing your filters or searching with different keywords.
+            </p>
+            <%= link_to "Clear Filters", company_announcements_path(manage: (@manage_mode ? "1" : nil)), class: "msg-btn-ghost mt-2" %>
+          <% elsif @manage_mode %>
+            <h2 class="msg-empty-title">No published announcements yet</h2>
+            <p class="msg-empty-copy">
+              Use the form above to publish your first announcement for your team or connected partners.
+            </p>
+          <% else %>
+            <h2 class="msg-empty-title">No announcements yet</h2>
+            <p class="msg-empty-copy">
+              Company updates and billing notices from your team and connected partners will appear here.
+            </p>
+            <% if can_publish %>
+              <%= link_to "Create First Announcement",
+                          company_announcements_path(manage: "1"),
+                          class: "msg-btn-primary mt-2" %>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>

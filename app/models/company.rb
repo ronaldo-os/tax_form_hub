@@ -10,6 +10,7 @@ class Company < ApplicationRecord
   has_many :company_memberships, dependent: :destroy
   has_many :members, through: :company_memberships, source: :user
   has_many :company_invitations, dependent: :destroy
+  has_many :company_announcements, dependent: :destroy
   has_many :activities, dependent: :nullify
 
   after_create :ensure_owner_membership
@@ -244,6 +245,7 @@ class Company < ApplicationRecord
       profile_image.purge if profile_image.attached?
 
       User.where(company_id: id).update_all(company_id: nil)
+      CompanyAnnouncement.where(company_id: id).delete_all
       CompanyInvitation.where(company_id: id).delete_all
       CompanyMembership.where(company_id: id).delete_all
       Network.where(company_id: id).delete_all

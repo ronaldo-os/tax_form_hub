@@ -19,6 +19,7 @@ class User < ApplicationRecord
   has_many :companies
   has_many :company_memberships, dependent: :destroy
   has_many :member_companies, through: :company_memberships, source: :company
+  has_many :company_announcement_reads, dependent: :destroy
   has_many :networks, dependent: :destroy
   has_many :approved_networks, -> { where(status: "approved") }, class_name: "Network"
   has_many :pending_networks, -> { where(status: "pending") }, class_name: "Network"
@@ -85,6 +86,13 @@ class User < ApplicationRecord
            .distinct
   end
 
+  def manageable_companies
+    managed_ids = company_memberships.where(role: %w[owner admin]).select(:company_id)
+    Company.active.where(user_id: id)
+           .or(Company.active.where(id: managed_ids))
+           .distinct
+  end
+
   def superadmin?
     role == "superadmin"
   end
@@ -102,14 +110,24 @@ class User < ApplicationRecord
     @unread_invoice_messages_count ||= unread_notifications.where(action: "invoice_message").count
   end
 
+  def unread_announcements_count
+    @unread_announcements_count ||= CompanyAnnouncement.unread_count_for(self)
+  end
+
+  def unread_messages_hub_count
+    unread_invoice_messages_count + unread_announcements_count
+  end
+
   def reset_unread_notifications_count!
     @unread_notifications_count = nil
     @unread_invoice_messages_count = nil
+    @unread_announcements_count = nil
   end
 
   def reload(options = nil)
     @unread_notifications_count = nil
     @unread_invoice_messages_count = nil
+    @unread_announcements_count = nil
     super
   end
 

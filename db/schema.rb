@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_16_064724) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_18_061236) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -90,6 +90,33 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_16_064724) do
     t.index ["anonymized"], name: "index_companies_on_anonymized"
     t.index ["slug"], name: "index_companies_on_slug", unique: true
     t.index ["user_id"], name: "index_companies_on_user_id"
+  end
+
+  create_table "company_announcement_reads", force: :cascade do |t|
+    t.bigint "company_announcement_id", null: false
+    t.bigint "user_id", null: false
+    t.datetime "read_at", null: false
+    t.index ["company_announcement_id", "user_id"], name: "index_company_announcement_reads_uniqueness", unique: true
+    t.index ["company_announcement_id"], name: "index_company_announcement_reads_on_company_announcement_id"
+    t.index ["user_id"], name: "index_company_announcement_reads_on_user_id"
+  end
+
+  create_table "company_announcements", force: :cascade do |t|
+    t.bigint "company_id", null: false
+    t.bigint "author_id"
+    t.string "author_name", null: false
+    t.string "title", null: false
+    t.text "body", null: false
+    t.string "audience", default: "team", null: false
+    t.string "category", default: "general", null: false
+    t.boolean "pinned", default: false, null: false
+    t.datetime "published_at", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["audience", "published_at"], name: "index_company_announcements_on_audience_and_pub"
+    t.index ["author_id"], name: "index_company_announcements_on_author_id"
+    t.index ["company_id", "pinned", "published_at"], name: "index_company_announcements_on_company_pin_pub"
+    t.index ["company_id"], name: "index_company_announcements_on_company_id"
   end
 
   create_table "company_invitations", force: :cascade do |t|
@@ -402,6 +429,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_16_064724) do
   add_foreign_key "activities", "companies"
   add_foreign_key "activities", "users"
   add_foreign_key "companies", "users"
+  add_foreign_key "company_announcement_reads", "company_announcements", on_delete: :cascade
+  add_foreign_key "company_announcement_reads", "users", on_delete: :cascade
+  add_foreign_key "company_announcements", "companies", on_delete: :cascade
+  add_foreign_key "company_announcements", "users", column: "author_id", on_delete: :nullify
   add_foreign_key "company_invitations", "companies", on_delete: :cascade
   add_foreign_key "company_invitations", "users", column: "accepted_by_id", on_delete: :nullify
   add_foreign_key "company_invitations", "users", column: "invited_by_id", on_delete: :nullify
