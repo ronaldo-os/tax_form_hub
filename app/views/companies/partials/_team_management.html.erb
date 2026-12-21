@@ -3,7 +3,8 @@
   pending_invitations = Array(local_assigns[:pending_invitations] || @pending_invitations)
   incoming_invitations = Array(local_assigns[:incoming_invitations] || @incoming_company_invitations)
   can_manage = local_assigns.key?(:can_manage_members) ? local_assigns[:can_manage_members] : @can_manage_members
-  is_owner = local_assigns.key?(:can_edit_company) ? local_assigns[:can_edit_company] : @can_edit_company
+  assignable_roles = local_assigns.key?(:assignable_roles) ? local_assigns[:assignable_roles] : (@assignable_roles || @company.assignable_roles_for(current_user))
+  role_options = CompanyMembership.role_options_for_select(assignable_roles)
 %>
 
 <% if incoming_invitations.any? %>
@@ -109,7 +110,7 @@
           <div class="col-sm-6 col-md-3">
             <%= f.label :role, "Role", class: "form-label co-label", for: "company_invitation_role" %>
             <%= f.select :role,
-                  [["Member", "member"], ["Admin", "admin"]],
+                  role_options,
                   { selected: "member" },
                   { id: "company_invitation_role", class: "form-select co-input" } %>
           </div>
@@ -131,6 +132,57 @@
       <% end %>
     <% end %>
 
+    <!-- Collapsible Role Permissions Guide -->
+    <details class="co-permissions-guide mb-4" id="company-role-permissions-guide">
+      <summary class="co-permissions-summary">
+        <span class="d-inline-flex align-items-center gap-2">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/>
+          </svg>
+          <span>Role permissions</span>
+        </span>
+        <span class="co-permissions-toggle-hint">View access matrix</span>
+      </summary>
+      <div class="co-permissions-body">
+        <div class="table-responsive">
+          <table class="co-permissions-table mb-0">
+            <thead>
+              <tr>
+                <th scope="col">Role</th>
+                <th scope="col">Company Info &amp; Logo</th>
+                <th scope="col">Legal &amp; Tax IDs</th>
+                <th scope="col">Team &amp; Roles</th>
+                <th scope="col">Announcements</th>
+                <th scope="col">Delete Company</th>
+              </tr>
+            </thead>
+            <tbody>
+              <% CompanyMembership::ROLES.each do |role_key| %>
+                <tr>
+                  <td>
+                    <span class="co-role-pill co-role-pill--<%= role_key %>"><%= CompanyMembership.role_label_for(role_key) %></span>
+                  </td>
+                  <td><%= CompanyMembership.role_has_permission?(role_key, :edit_company_info) ? "Edit" : "View" %></td>
+                  <td><%= CompanyMembership.role_has_permission?(role_key, :edit_company_identifiers) ? "Edit" : "View" %></td>
+                  <td>
+                    <% if CompanyMembership.role_has_permission?(role_key, :manage_admin_roles) %>
+                      All roles
+                    <% elsif CompanyMembership.role_has_permission?(role_key, :manage_team_members) %>
+                      Editors &amp; Members
+                    <% else %>
+                      View roster
+                    <% end %>
+                  </td>
+                  <td><%= CompanyMembership.role_has_permission?(role_key, :manage_announcements) ? "Manage" : "View" %></td>
+                  <td><%= CompanyMembership.role_has_permission?(role_key, :delete_company) ? "Yes" : "—" %></td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </details>
+
     <!-- Active Members Roster -->
     <div class="co-team-list" id="company-members-list">
       <% memberships.each do |membership| %>
@@ -147,8 +199,8 @@
                             else
                               "U"
                             end.upcase
-          can_change_role = is_owner && !membership.owner?
-          can_remove = !membership.owner? && !is_self && (is_owner || (can_manage && membership.member?))
+          can_change_role = @company.can_change_membership_role?(current_user, membership) && role_options.any?
+          can_remove = @company.can_remove_membership?(current_user, membership)
           can_leave = !membership.owner? && is_self
         %>
         <div class="co-team-row" id="company_membership_<%= membership.id %>">
@@ -186,7 +238,7 @@
                             local: true,
                             html: { class: "d-inline-flex align-items-center gap-1 m-0", data: { turbo: false } } do |rf| %>
                 <%= rf.select :role,
-                      [["Member", "member"], ["Admin", "admin"]],
+                      role_options,
                       { selected: membership.role },
                       {
                         class: "form-select form-select-sm co-role-select",
@@ -197,7 +249,7 @@
                 </noscript>
               <% end %>
             <% else %>
-              <span class="co-role-pill co-role-pill--<%= membership.role %>"><%= membership.role_label %></span>
+              <span class="co-role-pill co-role-pill--<%= membership.role %>" title="<%= membership.role_summary %>"><%= membership.role_label %></span>
             <% end %>
 
             <% if can_remove %>
@@ -251,17 +303,21 @@
             </div>
 
             <div class="co-team-actions">
-              <%= button_to resend_company_invitation_path(@company, invitation),
-                    method: :post,
-                    class: "co-btn-ghost co-btn-xs",
-                    form: { class: "m-0", data: { turbo: false } } do %>
-                Resend
-              <% end %>
-              <%= button_to company_invitation_path(@company, invitation),
-                    method: :delete,
-                    class: "co-btn-danger-ghost co-btn-xs",
-                    form: { class: "m-0", data: { turbo: false } } do %>
-                Revoke
+              <% if @company.can_manage_invitation?(current_user, invitation) %>
+                <%= button_to resend_company_invitation_path(@company, invitation),
+                      method: :post,
+                      class: "co-btn-ghost co-btn-xs",
+                      form: { class: "m-0", data: { turbo: false } } do %>
+                  Resend
+                <% end %>
+                <%= button_to company_invitation_path(@company, invitation),
+                      method: :delete,
+                      class: "co-btn-danger-ghost co-btn-xs",
+                      form: { class: "m-0", data: { turbo: false } } do %>
+                  Revoke
+                <% end %>
+              <% else %>
+                <span class="co-pending-meta">Owner only</span>
               <% end %>
             </div>
           </div>

@@ -2,7 +2,7 @@ class RecommendationsController < ApplicationController
   before_action :set_company
 
   def create
-    if current_user.companies.include?(@company)
+    if @company.member?(current_user)
       return redirect_to @company, alert: "You cannot write a recommendation for your own company."
     end
 

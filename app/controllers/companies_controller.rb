@@ -1,6 +1,18 @@
 class CompaniesController < ApplicationController
   include HttpCaching
 
+  COMPANY_INFO_PARAMS = [
+    :name, :website, :industry, :ownership, :address, :phone,
+    :description, :size, :share_capital, :registration_address,
+    :email_address, :profile_image, :remove_profile_image, :country
+  ].freeze
+
+  COMPANY_IDENTIFIER_PARAMS = [
+    :company_id_type, :company_id_number,
+    :tax_id_type, :tax_id_number,
+    :internal_identifier, :gln
+  ].freeze
+
   before_action :set_company, only: [ :update, :show ]
   before_action :authorize_show, only: [ :show ]
   before_action :disable_cache_headers, only: [ :index, :show, :edit ]
@@ -21,7 +33,7 @@ class CompaniesController < ApplicationController
       target_company = Company.find_by(slug: params[:id])
       if target_company && !target_company.member?(current_user)
         redirect_to (current_user.connected_companies.include?(target_company) ? company_path(target_company) : companies_path),
-                    alert: "Not authorized. Only the company owner can edit this profile."
+                    alert: "Not authorized. You do not have permission to edit this company profile."
         return
       end
     end
@@ -54,11 +66,18 @@ class CompaniesController < ApplicationController
 
   def edit
     target_company = Company.find_by(slug: params[:id]) || Company.find_by(id: params[:id])
-    if target_company && target_company.owner?(current_user)
+    if target_company && target_company.can_edit_profile?(current_user)
       redirect_to companies_path(id: target_company.slug)
     else
-      redirect_to (target_company && current_user.connected_companies.include?(target_company) ? company_path(target_company) : companies_path),
-                  alert: "Not authorized. Only the company owner can edit this profile."
+      fallback = if target_company && current_user.connected_companies.include?(target_company)
+                   company_path(target_company)
+                 elsif target_company&.member?(current_user)
+                   companies_path(id: target_company.slug)
+                 else
+                   companies_path
+                 end
+      redirect_to fallback,
+                  alert: "Not authorized. You do not have permission to edit this company profile."
     end
   end
 
@@ -67,7 +86,7 @@ class CompaniesController < ApplicationController
   end
 
   def create
-    @company = current_user.companies.build(company_params)
+    @company = current_user.companies.build(create_company_params)
 
     if @company.save
       redirect_to companies_path(id: @company.slug), notice: "Company was successfully created.", status: :see_other
@@ -82,14 +101,28 @@ class CompaniesController < ApplicationController
   end
 
   def update
-    unless @company.owner?(current_user)
-      return redirect_to (current_user.connected_companies.include?(@company) ? company_path(@company) : companies_path),
-                         alert: "Not authorized. Only the company owner can edit this profile."
+    unless @company.can_edit_profile?(current_user)
+      fallback = if current_user.connected_companies.include?(@company)
+                   company_path(@company)
+                 elsif @company.member?(current_user)
+                   companies_path(id: @company.slug)
+                 else
+                   companies_path
+                 end
+      return redirect_to fallback,
+                         alert: "Not authorized. You do not have permission to edit this company profile."
     end
 
-    permitted = company_params.dup
-    remove_photo = ActiveModel::Type::Boolean.new.cast(permitted.delete(:remove_profile_image))
-    uploading_new_photo = permitted[:profile_image].present?
+    if !@company.can_edit_company_identifiers?(current_user) && attempted_restricted_identifier_change?(@company)
+      return redirect_to companies_path(id: @company.slug),
+                         status: :see_other,
+                         alert: "Not authorized. Only company Owners and Admins can edit legal and tax identifiers."
+    end
+
+    permitted = company_params_for(@company, current_user).dup
+    can_edit_info = @company.can_edit_company_info?(current_user)
+    remove_photo = can_edit_info && ActiveModel::Type::Boolean.new.cast(permitted.delete(:remove_profile_image))
+    uploading_new_photo = can_edit_info && permitted[:profile_image].present?
 
     if @company.update(permitted)
       if remove_photo && !uploading_new_photo && @company.profile_image.attached?
@@ -112,7 +145,7 @@ class CompaniesController < ApplicationController
       return redirect_to companies_path, alert: "Company not found."
     end
 
-    unless @company.owner?(current_user)
+    unless @company.can_delete?(current_user)
       return redirect_to companies_path, alert: "Not authorized. Only the company owner can delete this company."
     end
 
@@ -128,8 +161,14 @@ class CompaniesController < ApplicationController
   private
 
   def load_company_team_context(company)
-    @can_edit_company = company.owner?(current_user)
-    @can_manage_members = company.manager?(current_user)
+    @current_role = company.role_for(current_user)
+    @current_role_label = CompanyMembership.role_label_for(@current_role)
+    @is_company_owner = company.owner?(current_user)
+    @can_edit_company_info = company.can_edit_company_info?(current_user)
+    @can_edit_company_identifiers = company.can_edit_company_identifiers?(current_user)
+    @can_edit_company = company.can_edit_profile?(current_user)
+    @can_manage_members = company.can_manage_members?(current_user)
+    @assignable_roles = company.assignable_roles_for(current_user)
     @current_membership = company.membership_for(current_user)
     @company_memberships = company.roster_memberships
     @pending_invitations = if @can_manage_members
@@ -154,13 +193,25 @@ class CompaniesController < ApplicationController
     end
   end
 
-  def company_params
-    params.require(:company).permit(
-      :name, :website, :industry, :ownership, :address, :phone,
-      :description, :size, :share_capital, :registration_address,
-      :email_address, :company_id_type, :company_id_number,
-      :tax_id_type, :tax_id_number, :internal_identifier, :gln,
-      :profile_image, :remove_profile_image, :country
-    )
+  def attempted_restricted_identifier_change?(company)
+    raw_company = params[:company]
+    return false unless raw_company.is_a?(ActionController::Parameters)
+
+    COMPANY_IDENTIFIER_PARAMS.any? do |attr|
+      next false unless raw_company.key?(attr)
+
+      raw_company[attr].to_s != company.public_send(attr).to_s
+    end
+  end
+
+  def create_company_params
+    params.require(:company).permit(*(COMPANY_INFO_PARAMS + COMPANY_IDENTIFIER_PARAMS))
+  end
+
+  def company_params_for(company, user)
+    allowed = []
+    allowed.concat(COMPANY_INFO_PARAMS) if company.can_edit_company_info?(user)
+    allowed.concat(COMPANY_IDENTIFIER_PARAMS) if company.can_edit_company_identifiers?(user)
+    params.require(:company).permit(*allowed)
   end
 end

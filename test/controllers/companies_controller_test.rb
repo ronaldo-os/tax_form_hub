@@ -101,7 +101,7 @@ class CompaniesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to company_path(@owner_company)
     follow_redirect!
-    assert_match "Not authorized. Only the company owner can edit this profile.", flash[:alert]
+    assert_match "Not authorized. You do not have permission to edit this company profile.", flash[:alert]
   end
 
   test "superadmin cannot access edit page for another company via companies index params" do
@@ -110,7 +110,7 @@ class CompaniesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to company_path(@owner_company)
     follow_redirect!
-    assert_match "Not authorized. Only the company owner can edit this profile.", flash[:alert]
+    assert_match "Not authorized. You do not have permission to edit this company profile.", flash[:alert]
   end
 
   test "visitor cannot access edit route for another company" do
@@ -119,7 +119,7 @@ class CompaniesControllerTest < ActionDispatch::IntegrationTest
 
     assert_redirected_to company_path(@owner_company)
     follow_redirect!
-    assert_match "Not authorized. Only the company owner can edit this profile.", flash[:alert]
+    assert_match "Not authorized. You do not have permission to edit this company profile.", flash[:alert]
   end
 
   test "owner can access edit route and is redirected to company edit profile" do
@@ -134,7 +134,7 @@ class CompaniesControllerTest < ActionDispatch::IntegrationTest
     patch company_url(@owner_company), params: { company: { name: "Hacked Corp" } }
 
     assert_redirected_to company_path(@owner_company)
-    assert_equal "Not authorized. Only the company owner can edit this profile.", flash[:alert]
+    assert_equal "Not authorized. You do not have permission to edit this company profile.", flash[:alert]
     assert_not_equal "Hacked Corp", @owner_company.reload.name
   end
 
@@ -143,7 +143,7 @@ class CompaniesControllerTest < ActionDispatch::IntegrationTest
     patch company_url(@owner_company), params: { company: { name: "Admin Edited Corp" } }
 
     assert_redirected_to company_path(@owner_company)
-    assert_equal "Not authorized. Only the company owner can edit this profile.", flash[:alert]
+    assert_equal "Not authorized. You do not have permission to edit this company profile.", flash[:alert]
     assert_not_equal "Admin Edited Corp", @owner_company.reload.name
   end
 

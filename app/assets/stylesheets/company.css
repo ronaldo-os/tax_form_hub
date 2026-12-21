@@ -236,11 +236,14 @@
    ============================================================================ */
 
 .co-avatar-edit-wrap {
-  cursor: pointer;
   border-radius: 50%;
 }
 
-.co-avatar-edit-wrap:focus-visible {
+.co-avatar-edit-wrap--interactive {
+  cursor: pointer;
+}
+
+.co-avatar-edit-wrap--interactive:focus-visible {
   outline: 2px solid var(--co-accent);
   outline-offset: 3px;
 }
@@ -1022,6 +1025,12 @@
   color: var(--co-text);
 }
 
+.co-role-pill--editor {
+  background-color: rgba(16, 185, 129, 0.08);
+  border-color: rgba(16, 185, 129, 0.24);
+  color: #047857;
+}
+
 [data-theme="dark"] .co-role-pill--owner {
   background-color: rgba(56, 189, 248, 0.15);
   border-color: rgba(56, 189, 248, 0.3);
@@ -1032,6 +1041,98 @@
   background-color: rgba(255, 255, 255, 0.08);
   border-color: rgba(255, 255, 255, 0.15);
   color: #e2e8f0;
+}
+
+[data-theme="dark"] .co-role-pill--editor {
+  background-color: rgba(52, 211, 153, 0.14);
+  border-color: rgba(52, 211, 153, 0.28);
+  color: #6ee7b7;
+}
+
+.co-lock-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  border: 1px solid var(--co-border);
+  background-color: var(--co-surface-subtle);
+  color: var(--co-text-muted);
+  font-size: 0.72rem;
+  font-weight: 500;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+
+.co-permissions-guide {
+  border: 1px solid var(--co-border);
+  border-radius: 8px;
+  background-color: var(--co-surface-subtle);
+  overflow: hidden;
+}
+
+.co-permissions-summary {
+  list-style: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  font-size: 0.8125rem;
+  font-weight: 500;
+  color: var(--co-text);
+  cursor: pointer;
+  user-select: none;
+  transition: background-color 0.15s ease;
+}
+
+.co-permissions-summary::-webkit-details-marker {
+  display: none;
+}
+
+.co-permissions-summary:hover {
+  background-color: var(--co-surface-hover);
+}
+
+.co-permissions-toggle-hint {
+  font-size: 0.75rem;
+  font-weight: 400;
+  color: var(--co-text-muted);
+}
+
+.co-permissions-guide[open] .co-permissions-summary {
+  border-bottom: 1px solid var(--co-border);
+}
+
+.co-permissions-body {
+  background-color: var(--co-surface);
+}
+
+.co-permissions-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.78rem;
+}
+
+.co-permissions-table th {
+  padding: 9px 12px;
+  text-align: left;
+  font-size: 0.72rem;
+  font-weight: 600;
+  color: var(--co-text-muted);
+  border-bottom: 1px solid var(--co-border);
+  white-space: nowrap;
+}
+
+.co-permissions-table td {
+  padding: 9px 12px;
+  color: var(--co-text-secondary);
+  border-bottom: 1px solid var(--co-border);
+  white-space: nowrap;
+}
+
+.co-permissions-table tbody tr:last-child td {
+  border-bottom: 0;
 }
 
 .co-role-select {

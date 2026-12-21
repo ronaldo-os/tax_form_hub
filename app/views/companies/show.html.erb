@@ -1,6 +1,6 @@
 <%
-  is_owner = current_user && @company.owner?(current_user)
   is_member = current_user && @company.member?(current_user)
+  can_edit_company = current_user && @company.can_edit_profile?(current_user)
   if is_member
     add_breadcrumb "Company Profile", companies_path(id: @company.slug)
     add_breadcrumb @company.name.presence || "Visitor View"
@@ -28,7 +28,7 @@
 <% end %>
 
 <div class="companies-page company-show-page container-fluid px-3 px-md-4 py-4">
-  <% if is_owner %>
+  <% if is_member %>
     <div id="visitor-note" class="visitor-note mb-4" role="status">
       <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
         <div class="d-inline-flex align-items-center gap-2">
@@ -149,8 +149,8 @@
               <span>Share</span>
             </button>
 
-            <% if is_owner %>
-              <%= link_to companies_path(id: @company.slug), class: "co-btn-primary" do %>
+            <% if can_edit_company %>
+              <%= link_to companies_path(id: @company.slug), class: "co-btn-primary", id: "visitor-edit-profile-btn" do %>
                 <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                   <path d="M12 20h9"/>
                   <path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/>
@@ -299,7 +299,7 @@
                   <%= f.text_area :text, class: "form-control co-input co-textarea", rows: 3, placeholder: "Share your experience working with #{@company.name.presence || 'this company'}..." %>
                 </div>
 
-                <% if is_owner %>
+                <% if is_member %>
                   <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
                     <span class="co-rec-hint">Visitor view preview active</span>
                     <%= button_tag type: "button", id: "recommend-btn", class: "co-btn-secondary" do %>

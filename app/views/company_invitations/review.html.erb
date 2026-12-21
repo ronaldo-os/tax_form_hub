@@ -8,7 +8,7 @@
     <div class="network-request-eyebrow">Company Team Invitation</div>
     <h1 class="network-request-title">Join <%= @company&.name %>?</h1>
     <p class="network-request-subtitle">
-      <strong><%= @inviter_name %></strong> invited you to join <strong><%= @company&.name %></strong> as a <strong><%= @invitation.role_label %></strong> on Tax Form Hub.
+      <strong><%= @inviter_name %></strong> invited you to join <strong><%= @company&.name %></strong> as <strong><%= @invitation.role_label %></strong> on Tax Form Hub.
     </p>
 
     <div class="network-request-summary mb-4">
@@ -19,6 +19,10 @@
       <div class="network-request-summary-row">
         <span class="text-muted">Assigned role</span>
         <strong><%= @invitation.role_label %></strong>
+      </div>
+      <div class="network-request-summary-row">
+        <span class="text-muted">Permissions</span>
+        <span class="text-end"><%= @invitation.role_summary %></span>
       </div>
       <div class="network-request-summary-row">
         <span class="text-muted">Invited by</span>

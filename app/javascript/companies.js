@@ -58,9 +58,13 @@ import { hideSkeleton } from './skeleton_loader';
         });
     }
 
+    function isControlDisabled(el) {
+        return !el || el.disabled || Boolean(el.closest('fieldset[disabled]'));
+    }
+
     function validateCompanyName() {
         const input = document.getElementById('company_name');
-        if (!input) return true;
+        if (isControlDisabled(input)) return true;
         if (!input.value.trim()) {
             setCompanyFieldError(input, 'company_name_error', 'Please enter your company name.');
             return false;
@@ -71,7 +75,7 @@ import { hideSkeleton } from './skeleton_loader';
 
     function validateCompanyWebsite() {
         const input = document.getElementById('company_website');
-        if (!input) return true;
+        if (isControlDisabled(input)) return true;
         const val = input.value.trim();
         if (!val) {
             clearCompanyFieldError(input, 'company_website_error');
@@ -87,7 +91,7 @@ import { hideSkeleton } from './skeleton_loader';
 
     function validateCompanyEmail() {
         const input = document.getElementById('company_email_address');
-        if (!input) return true;
+        if (isControlDisabled(input)) return true;
         const val = input.value.trim();
         if (!val) {
             clearCompanyFieldError(input, 'company_email_address_error');
@@ -103,7 +107,7 @@ import { hideSkeleton } from './skeleton_loader';
 
     function validateCompanyGln() {
         const input = document.getElementById('company_gln');
-        if (!input) return true;
+        if (isControlDisabled(input)) return true;
         const val = input.value.trim();
         if (!val) {
             clearCompanyFieldError(input, 'company_gln_error');
@@ -134,7 +138,7 @@ import { hideSkeleton } from './skeleton_loader';
 
     function trackedControls(form) {
         return Array.from(form.querySelectorAll('input[name^="company["], select[name^="company["], textarea[name^="company["]'))
-            .filter((el) => el.type !== 'file' && el.type !== 'hidden');
+            .filter((el) => el.type !== 'file' && el.type !== 'hidden' && !isControlDisabled(el));
     }
 
     function captureCompanyBaseline(form) {
@@ -304,13 +308,6 @@ import { hideSkeleton } from './skeleton_loader';
             countryInput ? countryInput.value.trim() : ''
         ].filter(Boolean);
         locSpan.textContent = parts.length > 0 ? parts.join(', ') : 'N/A';
-        // Unobtrusive role selector auto-submit in Team Members section
-        $(document).off('change.coRoleSelect', '.co-role-select').on('change.coRoleSelect', '.co-role-select', function () {
-            const form = this.form;
-            if (form) {
-                form.requestSubmit ? form.requestSubmit() : form.submit();
-            }
-        });
 
         renderCompanyMap();
     }
@@ -472,7 +469,7 @@ import { hideSkeleton } from './skeleton_loader';
         const $imagePreviewWrapper = $('#image-preview-wrapper');
         const $avatarError = $('#avatar_error_msg');
 
-        if ($imagePreviewWrapper.length > 0) {
+        if ($imagePreviewWrapper.length > 0 && $fileInput.length > 0) {
             $imagePreviewWrapper.off('click.companyImg').on('click.companyImg', function (e) {
                 if ($(e.target).is($fileInput) || $(e.target).closest('label').length > 0) {
                     return;

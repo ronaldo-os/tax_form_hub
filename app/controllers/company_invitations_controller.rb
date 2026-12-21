@@ -13,6 +13,20 @@ class CompanyInvitationsController < ApplicationController
     email = invitation_params[:email].to_s.strip.downcase
     role = invitation_params[:role].to_s.strip.downcase.presence || "member"
 
+    unless CompanyInvitation::INVITABLE_ROLES.include?(role)
+      redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
+                  status: :see_other,
+                  alert: "Invalid role selected."
+      return
+    end
+
+    unless @company.assignable_roles_for(current_user).include?(role)
+      redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
+                  status: :see_other,
+                  alert: "Not authorized. Only the company owner can invite users as Admin."
+      return
+    end
+
     CompanyInvitation.expire_stale_pending!(company_id: @company.id, email: email)
 
     @invitation = @company.company_invitations.build(
@@ -46,6 +60,13 @@ class CompanyInvitationsController < ApplicationController
       return
     end
 
+    unless @company.can_manage_invitation?(current_user, @invitation)
+      redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
+                  status: :see_other,
+                  alert: "Not authorized. Only the company owner can manage Admin invitations."
+      return
+    end
+
     raw_token = @invitation.generate_token!
     deliver_invitation_email!(@invitation, raw_token)
     NotificationService.notify_company_invitation_received(@invitation)
@@ -58,7 +79,21 @@ class CompanyInvitationsController < ApplicationController
   # DELETE /companies/:company_id/invitations/:id
   def destroy
     @invitation = @company.company_invitations.find_by(id: params[:id])
-    unless @invitation&.revoke!
+    unless @invitation
+      redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
+                  status: :see_other,
+                  alert: "Invitation could not be revoked or was already processed."
+      return
+    end
+
+    unless @company.can_manage_invitation?(current_user, @invitation)
+      redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
+                  status: :see_other,
+                  alert: "Not authorized. Only the company owner can manage Admin invitations."
+      return
+    end
+
+    unless @invitation.revoke!
       redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
                   status: :see_other,
                   alert: "Invitation could not be revoked or was already processed."

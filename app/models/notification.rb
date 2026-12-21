@@ -115,6 +115,8 @@ class Notification < ApplicationRecord
       { icon: "fa-solid fa-user-xmark", color: "text-danger", bg: "bg-danger-subtle" }
     when "company_member_removed"
       { icon: "fa-solid fa-user-minus", color: "text-warning", bg: "bg-warning-subtle" }
+    when "company_member_role_updated"
+      { icon: "fa-solid fa-user-shield", color: "text-primary", bg: "bg-primary-subtle" }
     when "company_announcement_published"
       { icon: "fa-solid fa-bullhorn", color: "text-primary", bg: "bg-primary-subtle" }
     else

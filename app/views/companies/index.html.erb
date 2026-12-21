@@ -76,6 +76,13 @@
               </ul>
             </div>
           <% end %>
+          <% if @current_role.present? %>
+            <span class="co-role-pill co-role-pill--<%= @current_role %>"
+                  id="current-company-role-badge"
+                  title="<%= CompanyMembership.role_summary_for(@current_role) %>">
+              <%= @current_role_label %>
+            </span>
+          <% end %>
         </div>
 
         <div class="d-flex align-items-center gap-2 flex-wrap">
@@ -103,8 +110,14 @@
 
       <% unless @can_edit_company %>
         <div class="co-readonly-banner mb-4" id="company-member-readonly-banner" role="status">
-          You are viewing <strong><%= @company.name %></strong> as <strong><%= @current_membership&.role_label || "Member" %></strong>. Only the company owner can edit profile details.
+          You are viewing <strong><%= @company.name %></strong> as <strong><%= @current_role_label.presence || "Member" %></strong> (view only). Contact a company Owner, Admin, or Editor to update profile details.
         </div>
+      <% else %>
+        <% unless @can_edit_company_identifiers %>
+          <div class="co-readonly-banner mb-4" id="company-editor-scope-banner" role="status">
+            You are editing <strong><%= @company.name %></strong> as <strong><%= @current_role_label %></strong>. You can update Company Information and logo; legal &amp; tax identifiers and team roles require Owner or Admin access.
+          </div>
+        <% end %>
       <% end %>
 
       <!-- Preserved 2-Column Layout: Left Preview Sidebar (3-4 cols) + Right Form Cards (8-9 cols) -->
@@ -116,11 +129,13 @@
               <!-- Company Logo / Avatar -->
               <div class="mb-3 text-center">
                 <div id="image-preview-wrapper"
-                     class="position-relative d-inline-block co-avatar-edit-wrap"
-                     role="button"
-                     tabindex="0"
-                     title="Click to upload company logo"
-                     aria-label="Upload company logo">
+                     class="position-relative d-inline-block co-avatar-edit-wrap <%= 'co-avatar-edit-wrap--interactive' if @can_edit_company_info %>"
+                     <% if @can_edit_company_info %>
+                       role="button"
+                       tabindex="0"
+                       title="Click to upload company logo"
+                       aria-label="Upload company logo"
+                     <% end %>>
 
                   <% if has_attached_image %>
                     <%= image_tag(
@@ -154,7 +169,7 @@
                     </div>
                   <% end %>
 
-                  <% if @can_edit_company %>
+                  <% if @can_edit_company_info %>
                     <label for="profile_image_input" class="profile-camera-btn" title="Change photo">
                       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                         <path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/>
@@ -169,7 +184,7 @@
                   <% end %>
                 </div>
 
-                <% if @can_edit_company %>
+                <% if @can_edit_company_info %>
                   <div class="mt-2 d-flex align-items-center justify-content-center gap-2 flex-wrap">
                     <label for="profile_image_input" class="co-inline-action-link mb-0">
                       Change photo
@@ -301,7 +316,7 @@
 
         <!-- Right Main Column: Company Information + Company Identifiers Cards -->
         <div class="col-lg-8 col-xl-9">
-          <fieldset class="border-0 p-0 m-0" <%= "disabled" unless @can_edit_company %>>
+          <fieldset id="company-info-fieldset" class="border-0 p-0 m-0" <%= "disabled" unless @can_edit_company_info %>>
           <!-- Card 1: Company Information -->
           <div class="card co-card mb-4">
             <div class="co-card-header">
@@ -315,6 +330,15 @@
                 </svg>
                 <h2 class="co-card-title mb-0">Company Information</h2>
               </div>
+              <% unless @can_edit_company_info %>
+                <span class="co-lock-badge" id="company-info-readonly-badge">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
+                  <span>Read-only</span>
+                </span>
+              <% end %>
             </div>
             <div class="card-body p-4">
               <div class="row g-3 g-md-4">
@@ -395,7 +419,9 @@
               </div>
             </div>
           </div>
+          </fieldset>
 
+          <fieldset id="company-identifiers-fieldset" class="border-0 p-0 m-0" <%= "disabled" unless @can_edit_company_identifiers %>>
           <!-- Card 2: Company Identifiers -->
           <div class="card co-card mb-4">
             <div class="co-card-header">
@@ -408,6 +434,15 @@
                 </svg>
                 <h2 class="co-card-title mb-0">Company Identifiers</h2>
               </div>
+              <% unless @can_edit_company_identifiers %>
+                <span class="co-lock-badge" id="company-identifiers-readonly-badge">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <rect width="18" height="11" x="3" y="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                  </svg>
+                  <span>Owners &amp; Admins only</span>
+                </span>
+              <% end %>
             </div>
             <div class="card-body p-4">
               <div class="row g-3 g-md-4">

@@ -6,17 +6,24 @@ class CompanyMembershipsController < ApplicationController
 
   # PATCH /companies/:company_id/memberships/:id
   def update
-    unless @company.owner?(current_user)
-      redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
-                  status: :see_other,
-                  alert: "Not authorized. Only the company owner can change member roles."
-      return
-    end
-
     if @membership.owner?
       redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
                   status: :see_other,
                   alert: "The company owner's role cannot be changed."
+      return
+    end
+
+    if @membership.user_id == current_user.id
+      redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
+                  status: :see_other,
+                  alert: "You cannot change your own role."
+      return
+    end
+
+    unless @company.can_change_membership_role?(current_user, @membership)
+      redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
+                  status: :see_other,
+                  alert: "Not authorized. You do not have permission to change this member's role."
       return
     end
 
@@ -28,7 +35,28 @@ class CompanyMembershipsController < ApplicationController
       return
     end
 
+    unless @company.assignable_roles_for(current_user).include?(new_role)
+      redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
+                  status: :see_other,
+                  alert: "Not authorized. Only the company owner can assign the Admin role."
+      return
+    end
+
+    previous_role = @membership.role
+    if previous_role == new_role
+      redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
+                  status: :see_other,
+                  notice: "#{@membership.user.display_name} already has the #{@membership.role_label} role."
+      return
+    end
+
     if @membership.update(role: new_role)
+      NotificationService.notify_company_member_role_updated(
+        company: @company,
+        membership: @membership,
+        actor: current_user,
+        previous_role: previous_role
+      )
       redirect_to companies_path(id: @company.slug, anchor: "company-team-section"),
                   status: :see_other,
                   notice: "Updated #{@membership.user.display_name}'s role to #{@membership.role_label}."
@@ -102,9 +130,6 @@ class CompanyMembershipsController < ApplicationController
   end
 
   def can_remove_membership?(membership)
-    return false if membership.owner?
-    return true if @company.owner?(current_user)
-
-    @company.manager?(current_user) && membership.member?
+    @company.can_remove_membership?(current_user, membership)
   end
 end

@@ -210,6 +210,26 @@ class NotificationService
       )
     end
 
+    def notify_company_member_role_updated(company:, membership:, actor:, previous_role:)
+      return unless company && membership&.user && actor
+      return if company.tombstoned?
+      return if membership.user_id == actor.id
+
+      old_label = CompanyMembership.role_label_for(previous_role)
+      new_label = membership.role_label
+
+      notify(
+        recipient: membership.user,
+        actor: actor,
+        notifiable: company,
+        category: :system,
+        action: "company_member_role_updated",
+        title: "Company Role Updated",
+        message: "#{actor.display_name} changed your role in #{company.name} from #{old_label} to #{new_label}.",
+        target_url: "/companies?id=#{company.slug}#company-team-section"
+      )
+    end
+
     def notify_company_announcement_published(announcement)
       return unless announcement&.company && !announcement.company.tombstoned?
 

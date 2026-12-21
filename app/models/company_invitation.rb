@@ -4,7 +4,7 @@ require "digest"
 
 class CompanyInvitation < ApplicationRecord
   INVITATION_TTL = 7.days
-  INVITABLE_ROLES = %w[admin member].freeze
+  INVITABLE_ROLES = CompanyMembership::ASSIGNABLE_ROLES
   STATUSES = %w[pending accepted declined revoked expired].freeze
   EMAIL_REGEX = /\A[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}\z/
 
@@ -87,7 +87,11 @@ class CompanyInvitation < ApplicationRecord
   end
 
   def role_label
-    role.to_s.capitalize
+    CompanyMembership.role_label_for(role)
+  end
+
+  def role_summary
+    CompanyMembership.role_summary_for(role)
   end
 
   def accept_for!(user)
@@ -108,8 +112,8 @@ class CompanyInvitation < ApplicationRecord
           invited_by: invited_by,
           joined_at: Time.current
         )
-      elsif !membership.owner? && role == "admin" && membership.member?
-        membership.update!(role: "admin")
+      elsif !membership.owner? && CompanyMembership.role_rank(role) > CompanyMembership.role_rank(membership.role)
+        membership.update!(role: role)
       end
 
       if user.company_id.blank?

@@ -15,7 +15,7 @@
           <div class="alert alert-info rounded-3 py-2 px-3 mb-3 small d-flex align-items-start gap-2" id="company_team_invite_signup_banner">
             <i class="fa-solid fa-users mt-1 text-primary"></i>
             <div>
-              <strong><%= @company_invitation.inviter_display_name %></strong> invited you to join <strong><%= @company_invitation.company&.name %></strong> as a <strong><%= @company_invitation.role_label %></strong>. Set a password below to join the team.
+              <strong><%= @company_invitation.inviter_display_name %></strong> invited you to join <strong><%= @company_invitation.company&.name %></strong> as <strong><%= @company_invitation.role_label %></strong>. Set a password below to join the team.
             </div>
           </div>
         <% elsif @company_invite_expired %>

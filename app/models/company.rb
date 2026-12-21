@@ -204,9 +204,20 @@ class Company < ApplicationRecord
 
   def role_for(target_user)
     return nil unless target_user
+    return nil if tombstoned?
     return "owner" if user_id.present? && user_id == target_user.id
 
     membership_for(target_user)&.role
+  end
+
+  def permissions_for(target_user)
+    CompanyMembership.permissions_for_role(role_for(target_user))
+  end
+
+  def can?(target_user, permission)
+    return false if target_user.blank? || tombstoned?
+
+    CompanyMembership.role_has_permission?(role_for(target_user), permission)
   end
 
   def owner?(target_user)
@@ -227,6 +238,60 @@ class Company < ApplicationRecord
 
     (user_id.present? && user_id == target_user.id) ||
       company_memberships.exists?(user_id: target_user.id)
+  end
+
+  def can_edit_company_info?(target_user)
+    can?(target_user, :edit_company_info)
+  end
+
+  def can_edit_company_identifiers?(target_user)
+    can?(target_user, :edit_company_identifiers)
+  end
+
+  def can_edit_profile?(target_user)
+    can_edit_company_info?(target_user) || can_edit_company_identifiers?(target_user)
+  end
+
+  def can_manage_members?(target_user)
+    can?(target_user, :manage_team_members)
+  end
+
+  def can_delete?(target_user)
+    can?(target_user, :delete_company)
+  end
+
+  def assignable_roles_for(actor)
+    return [] if actor.blank? || tombstoned?
+    return CompanyMembership::ASSIGNABLE_ROLES if can?(actor, :manage_admin_roles)
+    return CompanyMembership::ADMIN_ASSIGNABLE_ROLES if can?(actor, :manage_member_roles)
+
+    []
+  end
+
+  def can_change_membership_role?(actor, membership)
+    return false if actor.blank? || membership.blank? || tombstoned?
+    return false unless membership.company_id == id
+    return false if membership.owner? || membership.user_id == actor.id
+    return true if can?(actor, :manage_admin_roles)
+
+    can?(actor, :manage_member_roles) && !membership.admin?
+  end
+
+  def can_remove_membership?(actor, membership)
+    return false if actor.blank? || membership.blank? || tombstoned?
+    return false unless membership.company_id == id
+    return false if membership.owner? || membership.user_id == actor.id
+    return true if can?(actor, :manage_admin_roles)
+
+    can?(actor, :manage_team_members) && !membership.admin?
+  end
+
+  def can_manage_invitation?(actor, invitation)
+    return false if actor.blank? || invitation.blank? || tombstoned?
+    return false unless invitation.company_id == id
+    return true if can?(actor, :manage_admin_roles)
+
+    can?(actor, :manage_team_members) && invitation.role != "admin"
   end
 
   def roster_memberships
