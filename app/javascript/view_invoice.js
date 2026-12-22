@@ -478,6 +478,272 @@ function syncConversationCountBadges(count) {
         triggerBadge.textContent = String(safeCount);
         triggerBadge.classList.toggle('d-none', safeCount === 0);
     }
+    const tabBadge = document.getElementById('invoice_drawer_messages_tab_count');
+    if (tabBadge) {
+        tabBadge.textContent = String(safeCount);
+        tabBadge.classList.toggle('d-none', safeCount === 0);
+    }
+}
+
+function getDrawerActivityTone(action) {
+    switch (action) {
+        case 'invoice_paid':
+        case 'marked_as_paid':
+        case 'payment_recorded':
+        case 'tax_processed':
+        case 'processed':
+        case 'invoice_unarchived':
+        case 'unarchived':
+        case 'approved':
+            return 'success';
+        case 'tax_submitted':
+        case 'invoice_sent':
+        case 'quote_sent':
+        case 'reviewed':
+        case 'tax_status_updated':
+            return 'info';
+        case 'invoice_created':
+        case 'invoice_status_changed':
+        case 'status_changed':
+            return 'primary';
+        case 'payment_removed':
+        case 'rejected':
+            return 'danger';
+        case 'invoice_amount_updated':
+        case 'amount_updated':
+        case 'credit_note_created':
+            return 'warning';
+        default:
+            return 'neutral';
+    }
+}
+
+function formatDrawerActionLabel(action) {
+    const map = {
+        invoice_created: 'Created',
+        invoice_paid: 'Paid',
+        marked_as_paid: 'Paid',
+        payment_recorded: 'Payment',
+        payment_removed: 'Payment Removed',
+        approved: 'Approved',
+        rejected: 'Rejected',
+        invoice_amount_updated: 'Amount Change',
+        amount_updated: 'Amount Change',
+        invoice_status_changed: 'Status Update',
+        status_changed: 'Status Update',
+        invoice_sent: 'Sent',
+        quote_sent: 'Sent',
+        invoice_updated: 'Updated',
+        tax_submitted: 'Submitted',
+        tax_status_updated: 'Status Update',
+        reviewed: 'Reviewed',
+        tax_processed: 'Processed',
+        processed: 'Processed',
+        invoice_archived: 'Archived',
+        archived: 'Archived',
+        invoice_unarchived: 'Restored',
+        unarchived: 'Restored',
+        credit_note_created: 'Credit Note'
+    };
+    const key = String(action || '');
+    return map[key] || key.replace(/_/g, ' ').replace(/\b\w/g, (l) => l.toUpperCase());
+}
+
+function formatDrawerCurrency(amount, currency = 'PHP') {
+    const val = parseFloat(amount);
+    if (Number.isNaN(val)) return String(amount || '');
+    return `${currency} ${val.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+}
+
+function capitalizeDrawerText(str) {
+    const val = String(str || '');
+    return val ? val.charAt(0).toUpperCase() + val.slice(1) : '';
+}
+
+function createCompanyIconSvg() {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('width', '12');
+    svg.setAttribute('height', '12');
+    svg.setAttribute('viewBox', '0 0 24 24');
+    svg.setAttribute('fill', 'none');
+    svg.setAttribute('stroke', 'currentColor');
+    svg.setAttribute('stroke-width', '1.7');
+    svg.setAttribute('stroke-linecap', 'round');
+    svg.setAttribute('stroke-linejoin', 'round');
+    svg.setAttribute('aria-hidden', 'true');
+
+    const rect = document.createElementNS(ns, 'rect');
+    rect.setAttribute('x', '4');
+    rect.setAttribute('y', '2');
+    rect.setAttribute('width', '16');
+    rect.setAttribute('height', '20');
+    rect.setAttribute('rx', '2');
+    svg.appendChild(rect);
+
+    const door = document.createElementNS(ns, 'path');
+    door.setAttribute('d', 'M9 22v-4h6v4');
+    svg.appendChild(door);
+
+    return svg;
+}
+
+function buildDrawerMetadataDetails(metadata, action) {
+    if (!metadata || typeof metadata !== 'object') return null;
+
+    const container = document.createElement('div');
+    container.className = 'invoice-activity-meta-box';
+    let hasContent = false;
+
+    if (metadata.old_amount !== undefined && metadata.new_amount !== undefined) {
+        const row = document.createElement('div');
+        row.className = 'invoice-activity-meta-row';
+
+        const label = document.createElement('span');
+        label.className = 'invoice-activity-meta-label';
+        label.textContent = 'Amount:';
+        row.appendChild(label);
+
+        const oldVal = document.createElement('span');
+        oldVal.className = 'text-danger text-decoration-line-through tabular-nums';
+        oldVal.textContent = formatDrawerCurrency(metadata.old_amount, metadata.currency || 'PHP');
+        row.appendChild(oldVal);
+
+        const arrow = document.createElement('span');
+        arrow.className = 'invoice-activity-meta-arrow';
+        arrow.textContent = '→';
+        row.appendChild(arrow);
+
+        const newVal = document.createElement('span');
+        newVal.className = 'text-success fw-semibold tabular-nums';
+        newVal.textContent = formatDrawerCurrency(metadata.new_amount, metadata.currency || 'PHP');
+        row.appendChild(newVal);
+
+        container.appendChild(row);
+        hasContent = true;
+    }
+
+    if (metadata.old_status && metadata.new_status) {
+        const row = document.createElement('div');
+        row.className = 'invoice-activity-meta-row';
+
+        const label = document.createElement('span');
+        label.className = 'invoice-activity-meta-label';
+        label.textContent = 'Status:';
+        row.appendChild(label);
+
+        const oldChip = document.createElement('span');
+        oldChip.className = 'invoice-activity-chip invoice-activity-chip--neutral';
+        oldChip.textContent = capitalizeDrawerText(metadata.old_status);
+        row.appendChild(oldChip);
+
+        const arrow = document.createElement('span');
+        arrow.className = 'invoice-activity-meta-arrow';
+        arrow.textContent = '→';
+        row.appendChild(arrow);
+
+        const newChip = document.createElement('span');
+        newChip.className = 'invoice-activity-chip invoice-activity-chip--primary';
+        newChip.textContent = capitalizeDrawerText(metadata.new_status);
+        row.appendChild(newChip);
+
+        container.appendChild(row);
+        hasContent = true;
+    }
+
+    if (metadata.form_2307_attached || metadata.deposit_slip_attached) {
+        const row = document.createElement('div');
+        row.className = 'invoice-activity-meta-row';
+
+        const label = document.createElement('span');
+        label.className = 'invoice-activity-meta-label';
+        label.textContent = 'Documents:';
+        row.appendChild(label);
+
+        if (metadata.form_2307_attached) {
+            const f2307 = document.createElement('span');
+            f2307.className = 'invoice-activity-chip invoice-activity-chip--info';
+            f2307.textContent = 'Form 2307';
+            row.appendChild(f2307);
+        }
+
+        if (metadata.deposit_slip_attached) {
+            const ds = document.createElement('span');
+            ds.className = 'invoice-activity-chip invoice-activity-chip--success';
+            const count = Number(metadata.deposit_slip_count) || 1;
+            ds.textContent = count > 1 ? `Deposit Slips (${count})` : 'Deposit Slip';
+            row.appendChild(ds);
+        }
+
+        container.appendChild(row);
+        hasContent = true;
+    }
+
+    if (action === 'payment_recorded' && (metadata.amount_paid !== undefined || metadata.reference_number)) {
+        const row = document.createElement('div');
+        row.className = 'invoice-activity-meta-row';
+
+        if (metadata.payment_method) {
+            const methodChip = document.createElement('span');
+            methodChip.className = 'invoice-activity-chip invoice-activity-chip--neutral';
+            methodChip.textContent = String(metadata.payment_method);
+            row.appendChild(methodChip);
+        }
+
+        if (metadata.reference_number) {
+            const refCode = document.createElement('code');
+            refCode.className = 'invoice-activity-code';
+            refCode.textContent = `Ref: ${metadata.reference_number}`;
+            row.appendChild(refCode);
+        }
+
+        if (metadata.amount_paid !== undefined && metadata.amount_paid !== null) {
+            const amtSpan = document.createElement('span');
+            amtSpan.className = 'text-success fw-semibold tabular-nums';
+            amtSpan.textContent = formatDrawerCurrency(metadata.amount_paid, metadata.currency || 'PHP');
+            row.appendChild(amtSpan);
+        }
+
+        container.appendChild(row);
+        hasContent = true;
+    }
+
+    if (action === 'invoice_created' && metadata.total !== undefined && metadata.total !== null) {
+        const row = document.createElement('div');
+        row.className = 'invoice-activity-meta-row';
+
+        const totalSpan = document.createElement('span');
+        totalSpan.className = 'tabular-nums';
+        totalSpan.textContent = `Invoice Total: ${formatDrawerCurrency(metadata.total, metadata.currency || 'PHP')}`;
+        row.appendChild(totalSpan);
+
+        container.appendChild(row);
+        hasContent = true;
+    }
+
+    return hasContent ? container : null;
+}
+
+function showRecordPaymentModalById(invoiceId) {
+    const targetModal = document.getElementById(`recordPaymentModal-${invoiceId}`);
+    if (!targetModal) return;
+
+    try {
+        const bs = (typeof bootstrap !== 'undefined' && bootstrap?.Modal)
+            ? bootstrap
+            : (window.bootstrap?.Modal ? window.bootstrap : null);
+        if (bs && bs.Modal) {
+            const instance = bs.Modal.getOrCreateInstance
+                ? bs.Modal.getOrCreateInstance(targetModal)
+                : new bs.Modal(targetModal);
+            instance.show();
+            return;
+        }
+    } catch (_err) { }
+
+    if (window.$ && typeof window.$(targetModal).modal === 'function') {
+        window.$(targetModal).modal('show');
+    }
 }
 
 function initInvoiceConversation() {
@@ -489,12 +755,457 @@ function initInvoiceConversation() {
     const closeBtn = document.getElementById('close_invoice_conversation_btn');
     const thread = document.getElementById('invoice_messages_list');
     const textarea = document.getElementById('invoice_message_body');
+    const tabMessages = document.getElementById('invoice_drawer_tab_messages');
+    const tabActivity = document.getElementById('invoice_drawer_tab_activity');
+    const panelMessages = document.getElementById('invoice_drawer_panel_messages');
+    const panelActivity = document.getElementById('invoice_drawer_panel_activity');
+
+    let activeTab = 'messages';
+    let activityLoaded = false;
+    let activityLoading = false;
+    let activityDirty = false;
 
     function isDrawerOpen() {
         return section.classList.contains('is-open');
     }
 
-    function openConversationDrawer(focusInput = true) {
+    function getCsrfToken() {
+        const meta = document.querySelector('meta[name="csrf-token"]');
+        return meta ? meta.getAttribute('content') : '';
+    }
+
+    function setDrawerActivityInlineError(message) {
+        const inlineErr = document.getElementById('invoice_drawer_activity_inline_error');
+        if (!inlineErr) return;
+        if (message) {
+            inlineErr.textContent = message;
+            inlineErr.classList.remove('d-none');
+        } else {
+            inlineErr.textContent = '';
+            inlineErr.classList.add('d-none');
+        }
+    }
+
+    function renderDrawerPaymentReceipts(summary) {
+        const paymentSection = document.getElementById('invoice_drawer_payment_section');
+        if (!paymentSection) return;
+
+        if (!summary) {
+            paymentSection.classList.add('d-none');
+            return;
+        }
+
+        const statusBadge = document.getElementById('invoice_drawer_payment_status_badge');
+        const subtextEl = document.getElementById('invoice_drawer_payment_subtext');
+        const recordBtn = document.getElementById('invoice_drawer_record_payment_btn');
+        const recordBtnText = document.getElementById('invoice_drawer_record_payment_btn_text');
+        const emptyRecordBtn = document.getElementById('invoice_drawer_payment_empty_record_btn');
+        const grandTotalEl = document.getElementById('invoice_drawer_payment_grand_total');
+        const totalPaidEl = document.getElementById('invoice_drawer_payment_total_paid');
+        const remainingEl = document.getElementById('invoice_drawer_payment_remaining');
+        const progressBarEl = document.getElementById('invoice_drawer_payment_progress_bar');
+        const percentEl = document.getElementById('invoice_drawer_payment_percent');
+        const listEl = document.getElementById('invoice_drawer_payment_list');
+        const emptyEl = document.getElementById('invoice_drawer_payment_empty');
+
+        const paymentsCount = Number(summary.payments_count) || 0;
+        if (subtextEl) {
+            subtextEl.textContent = paymentsCount > 0
+                ? (paymentsCount === 1 ? '1 transaction' : `${paymentsCount} transactions`)
+                : '';
+        }
+
+        if (statusBadge) {
+            statusBadge.textContent = summary.status_title || summary.status || '';
+            statusBadge.className = `badge rounded-pill invoice-activity-status-badge ${summary.status_badge_class || 'bg-secondary'}`;
+        }
+
+        const openPaymentModalHandler = (e) => {
+            e.preventDefault();
+            closeConversationDrawer(false);
+            showRecordPaymentModalById(summary.invoice_id);
+        };
+
+        if (summary.can_record_payment) {
+            if (recordBtn) {
+                recordBtn.classList.remove('d-none');
+                if (recordBtnText) {
+                    recordBtnText.textContent = paymentsCount > 0 ? 'Add Payment' : 'Mark as Partially Paid';
+                }
+                recordBtn.onclick = openPaymentModalHandler;
+            }
+            if (emptyRecordBtn) {
+                emptyRecordBtn.classList.remove('d-none');
+                emptyRecordBtn.onclick = openPaymentModalHandler;
+            }
+        } else {
+            if (recordBtn) recordBtn.classList.add('d-none');
+            if (emptyRecordBtn) emptyRecordBtn.classList.add('d-none');
+        }
+
+        if (grandTotalEl) grandTotalEl.textContent = summary.formatted_grand_total || '-';
+        if (totalPaidEl) totalPaidEl.textContent = summary.formatted_total_paid || '-';
+        if (remainingEl) {
+            remainingEl.textContent = summary.formatted_remaining_balance || '-';
+            remainingEl.classList.toggle('text-danger', Number(summary.remaining_balance) > 0);
+        }
+
+        const pct = Math.min(Math.max(Number(summary.percent_paid) || 0, 0), 100);
+        if (progressBarEl) {
+            progressBarEl.style.width = `${pct}%`;
+            progressBarEl.setAttribute('aria-valuenow', String(pct));
+            progressBarEl.classList.toggle('is-complete', pct === 100);
+        }
+        if (percentEl) {
+            percentEl.textContent = `${pct}%`;
+        }
+
+        const payments = Array.isArray(summary.payments) ? summary.payments : [];
+        if (listEl) listEl.replaceChildren();
+
+        if (payments.length > 0 && listEl) {
+            listEl.classList.remove('d-none');
+            if (emptyEl) emptyEl.classList.add('d-none');
+
+            payments.forEach((payment) => {
+                const card = document.createElement('div');
+                card.className = 'invoice-activity-receipt-item';
+
+                const topRow = document.createElement('div');
+                topRow.className = 'invoice-activity-receipt-top';
+
+                const leftMeta = document.createElement('div');
+                leftMeta.className = 'invoice-activity-receipt-left';
+
+                const dateSpan = document.createElement('span');
+                dateSpan.className = 'invoice-activity-receipt-date tabular-nums';
+                dateSpan.textContent = payment.payment_date || '';
+                leftMeta.appendChild(dateSpan);
+
+                if (payment.payment_method) {
+                    const methodChip = document.createElement('span');
+                    methodChip.className = 'invoice-activity-chip invoice-activity-chip--neutral';
+                    methodChip.textContent = payment.payment_method;
+                    leftMeta.appendChild(methodChip);
+                }
+
+                const amountSpan = document.createElement('span');
+                amountSpan.className = 'invoice-activity-receipt-amount text-success tabular-nums';
+                amountSpan.textContent = payment.formatted_amount || '';
+
+                topRow.appendChild(leftMeta);
+                topRow.appendChild(amountSpan);
+                card.appendChild(topRow);
+
+                const bottomRow = document.createElement('div');
+                bottomRow.className = 'invoice-activity-receipt-bottom';
+
+                const detailsGroup = document.createElement('div');
+                detailsGroup.className = 'invoice-activity-receipt-details';
+
+                if (payment.reference_number) {
+                    const refCode = document.createElement('code');
+                    refCode.className = 'invoice-activity-code';
+                    refCode.textContent = payment.reference_number;
+                    detailsGroup.appendChild(refCode);
+                }
+
+                if (payment.user_email) {
+                    const recorder = document.createElement('span');
+                    recorder.className = 'invoice-activity-receipt-user';
+                    recorder.textContent = payment.user_email;
+                    detailsGroup.appendChild(recorder);
+                }
+
+                bottomRow.appendChild(detailsGroup);
+
+                if (payment.can_delete && typeof payment.delete_path === 'string' && payment.delete_path.startsWith('/invoices/')) {
+                    const actionWrap = document.createElement('div');
+                    actionWrap.className = 'invoice-activity-receipt-actions';
+
+                    const removeBtn = document.createElement('button');
+                    removeBtn.type = 'button';
+                    removeBtn.className = 'invoice-activity-danger-link';
+                    removeBtn.textContent = 'Remove';
+
+                    const confirmWrap = document.createElement('span');
+                    confirmWrap.className = 'invoice-activity-inline-confirm d-none';
+
+                    const confirmBtn = document.createElement('button');
+                    confirmBtn.type = 'button';
+                    confirmBtn.className = 'invoice-activity-danger-link is-strong';
+                    confirmBtn.textContent = 'Confirm';
+
+                    const cancelBtn = document.createElement('button');
+                    cancelBtn.type = 'button';
+                    cancelBtn.className = 'invoice-activity-subtle-link';
+                    cancelBtn.textContent = 'Cancel';
+
+                    removeBtn.addEventListener('click', () => {
+                        setDrawerActivityInlineError('');
+                        removeBtn.classList.add('d-none');
+                        confirmWrap.classList.remove('d-none');
+                    });
+
+                    cancelBtn.addEventListener('click', () => {
+                        confirmWrap.classList.add('d-none');
+                        removeBtn.classList.remove('d-none');
+                    });
+
+                    confirmBtn.addEventListener('click', async () => {
+                        confirmBtn.disabled = true;
+                        cancelBtn.disabled = true;
+                        setDrawerActivityInlineError('');
+                        try {
+                            const res = await fetch(payment.delete_path, {
+                                method: 'DELETE',
+                                headers: {
+                                    'X-CSRF-Token': getCsrfToken(),
+                                    'Accept': 'application/json',
+                                    'X-Requested-With': 'XMLHttpRequest'
+                                },
+                                credentials: 'same-origin'
+                            });
+                            if (!res.ok) {
+                                throw new Error('Failed to remove payment receipt.');
+                            }
+                            await loadDrawerActivities(true);
+                        } catch (err) {
+                            setDrawerActivityInlineError(err.message || 'Unable to remove payment receipt.');
+                            confirmBtn.disabled = false;
+                            cancelBtn.disabled = false;
+                            confirmWrap.classList.add('d-none');
+                            removeBtn.classList.remove('d-none');
+                        }
+                    });
+
+                    confirmWrap.appendChild(confirmBtn);
+                    confirmWrap.appendChild(cancelBtn);
+                    actionWrap.appendChild(removeBtn);
+                    actionWrap.appendChild(confirmWrap);
+                    bottomRow.appendChild(actionWrap);
+                }
+
+                card.appendChild(bottomRow);
+
+                if (payment.notes && String(payment.notes).trim().length > 0) {
+                    const noteEl = document.createElement('div');
+                    noteEl.className = 'invoice-activity-receipt-note';
+                    noteEl.textContent = String(payment.notes).trim();
+                    card.appendChild(noteEl);
+                }
+
+                listEl.appendChild(card);
+            });
+        } else {
+            if (listEl) listEl.classList.add('d-none');
+            if (emptyEl) emptyEl.classList.remove('d-none');
+        }
+
+        paymentSection.classList.remove('d-none');
+    }
+
+    function renderDrawerActivityItems(activities) {
+        const listEl = document.getElementById('invoice_drawer_activity_list');
+        const emptyEl = document.getElementById('invoice_drawer_activity_empty');
+        if (!listEl) return;
+
+        listEl.replaceChildren();
+        const items = Array.isArray(activities) ? activities : [];
+
+        if (items.length === 0) {
+            listEl.classList.add('d-none');
+            if (emptyEl) emptyEl.classList.remove('d-none');
+            return;
+        }
+
+        listEl.classList.remove('d-none');
+        if (emptyEl) emptyEl.classList.add('d-none');
+
+        items.forEach((act, idx) => {
+            const tone = getDrawerActivityTone(act.action);
+            const li = document.createElement('li');
+            li.className = `invoice-activity-item is-tone-${tone}`;
+            li.setAttribute('data-activity-id', String(act.id || idx));
+
+            const rail = document.createElement('div');
+            rail.className = 'invoice-activity-rail';
+            rail.setAttribute('aria-hidden', 'true');
+
+            const dot = document.createElement('span');
+            dot.className = `invoice-activity-dot is-tone-${tone}`;
+            rail.appendChild(dot);
+
+            const body = document.createElement('div');
+            body.className = 'invoice-activity-item-body';
+
+            const head = document.createElement('div');
+            head.className = 'invoice-activity-item-head';
+
+            const badge = document.createElement('span');
+            badge.className = `invoice-activity-chip invoice-activity-chip--${tone}`;
+            badge.textContent = formatDrawerActionLabel(act.action);
+            head.appendChild(badge);
+
+            const timeWrap = document.createElement('span');
+            timeWrap.className = 'invoice-activity-item-time tabular-nums';
+            const datePart = act.formatted_date || '';
+            const relPart = act.time_ago ? ` · ${act.time_ago}` : '';
+            timeWrap.textContent = `${datePart}${relPart}`.trim();
+            if (act.formatted_time) {
+                timeWrap.title = `${datePart} at ${act.formatted_time}`;
+            }
+            head.appendChild(timeWrap);
+            body.appendChild(head);
+
+            const desc = document.createElement('p');
+            desc.className = 'invoice-activity-item-desc mb-0';
+            desc.textContent = act.description || 'Activity recorded';
+            body.appendChild(desc);
+
+            if (act.company_name && String(act.company_name).trim().length > 0) {
+                const companyRow = document.createElement('div');
+                companyRow.className = 'invoice-activity-item-company';
+                companyRow.appendChild(createCompanyIconSvg());
+                const companyName = document.createElement('span');
+                companyName.textContent = String(act.company_name).trim();
+                companyRow.appendChild(companyName);
+                body.appendChild(companyRow);
+            }
+
+            if (act.metadata && typeof act.metadata === 'object' && Object.keys(act.metadata).length > 0) {
+                const metaBox = buildDrawerMetadataDetails(act.metadata, act.action);
+                if (metaBox) {
+                    body.appendChild(metaBox);
+                }
+            }
+
+            li.appendChild(rail);
+            li.appendChild(body);
+            listEl.appendChild(li);
+        });
+    }
+
+    async function loadDrawerActivities(force = false) {
+        if (activityLoading) return;
+        if (activityLoaded && !activityDirty && !force) return;
+
+        const activitiesUrl = section.getAttribute('data-activities-url') || '';
+        if (!activitiesUrl.startsWith('/activities')) return;
+
+        const loadingEl = document.getElementById('invoice_drawer_activity_loading');
+        const errorEl = document.getElementById('invoice_drawer_activity_error');
+        const errorMsgEl = document.getElementById('invoice_drawer_activity_error_msg');
+        const contentEl = document.getElementById('invoice_drawer_activity_content');
+        const refreshBtn = document.getElementById('invoice_drawer_activity_refresh_btn');
+
+        activityLoading = true;
+        setDrawerActivityInlineError('');
+        if (errorEl) errorEl.classList.add('d-none');
+        if (!activityLoaded && loadingEl) {
+            loadingEl.classList.remove('d-none');
+            if (contentEl) contentEl.classList.add('d-none');
+        }
+        if (refreshBtn) refreshBtn.disabled = true;
+
+        try {
+            const response = await fetch(activitiesUrl, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                credentials: 'same-origin'
+            });
+
+            if (!response.ok) {
+                throw new Error(`Unable to load activity history (HTTP ${response.status}).`);
+            }
+
+            const data = await response.json();
+            if (!data || !data.success) {
+                throw new Error((data && data.error) || 'Unable to load activity history.');
+            }
+
+            const activities = Array.isArray(data.activities) ? data.activities : [];
+            const totalCount = activities.length;
+
+            const tabCount = document.getElementById('invoice_drawer_activity_tab_count');
+            if (tabCount) {
+                tabCount.textContent = String(totalCount);
+                tabCount.classList.toggle('d-none', totalCount === 0);
+            }
+
+            const titleEl = document.getElementById('invoice_drawer_summary_title');
+            const countEl = document.getElementById('invoice_drawer_summary_count');
+            const latestEl = document.getElementById('invoice_drawer_summary_latest');
+
+            if (titleEl && data.resource_title) {
+                titleEl.textContent = data.resource_title;
+            }
+            if (countEl) {
+                countEl.textContent = `${totalCount} ${totalCount === 1 ? 'event' : 'events'}`;
+            }
+            if (latestEl) {
+                latestEl.textContent = (activities[0] && (activities[0].formatted_date || activities[0].time_ago)) || 'No activity';
+            }
+
+            renderDrawerPaymentReceipts(data.payment_summary || null);
+            renderDrawerActivityItems(activities);
+
+            if (loadingEl) loadingEl.classList.add('d-none');
+            if (contentEl) contentEl.classList.remove('d-none');
+
+            activityLoaded = true;
+            activityDirty = false;
+        } catch (err) {
+            if (loadingEl) loadingEl.classList.add('d-none');
+            if (contentEl) contentEl.classList.add('d-none');
+            if (errorEl) {
+                if (errorMsgEl) errorMsgEl.textContent = err.message || 'Failed to load activity history.';
+                errorEl.classList.remove('d-none');
+            }
+        } finally {
+            activityLoading = false;
+            if (refreshBtn) refreshBtn.disabled = false;
+        }
+    }
+
+    function activateDrawerTab(tabName, options = {}) {
+        const target = tabName === 'activity' ? 'activity' : 'messages';
+        activeTab = target;
+
+        if (tabMessages) {
+            const isMessages = target === 'messages';
+            tabMessages.classList.toggle('is-active', isMessages);
+            tabMessages.setAttribute('aria-selected', isMessages ? 'true' : 'false');
+        }
+        if (tabActivity) {
+            const isActivity = target === 'activity';
+            tabActivity.classList.toggle('is-active', isActivity);
+            tabActivity.setAttribute('aria-selected', isActivity ? 'true' : 'false');
+        }
+        if (panelMessages) {
+            panelMessages.hidden = target !== 'messages';
+        }
+        if (panelActivity) {
+            panelActivity.hidden = target !== 'activity';
+        }
+
+        if (target === 'activity') {
+            section.classList.remove('is-drag-over');
+            loadDrawerActivities(Boolean(options.forceRefresh));
+        } else {
+            if (thread) {
+                scrollConversationToBottom(thread);
+            }
+            if (options.focusInput && textarea && !textarea.disabled) {
+                window.setTimeout(() => textarea.focus(), 50);
+            }
+        }
+    }
+
+    function openConversationDrawer(focusInput = true, initialTab = null) {
         section.classList.add('is-open');
         section.setAttribute('aria-hidden', 'false');
         if (backdrop) {
@@ -503,17 +1214,24 @@ function initInvoiceConversation() {
         if (openBtn) {
             openBtn.setAttribute('aria-expanded', 'true');
         }
-        if (thread) {
-            scrollConversationToBottom(thread);
-        }
-        if (focusInput) {
-            window.setTimeout(() => {
-                if (textarea && !textarea.disabled) {
-                    textarea.focus();
-                } else {
-                    section.focus();
-                }
-            }, 60);
+
+        if (initialTab) {
+            activateDrawerTab(initialTab, { focusInput });
+        } else if (activeTab === 'activity') {
+            loadDrawerActivities(false);
+        } else {
+            if (thread) {
+                scrollConversationToBottom(thread);
+            }
+            if (focusInput) {
+                window.setTimeout(() => {
+                    if (textarea && !textarea.disabled) {
+                        textarea.focus();
+                    } else {
+                        section.focus();
+                    }
+                }, 60);
+            }
         }
     }
 
@@ -529,10 +1247,42 @@ function initInvoiceConversation() {
                 openBtn.focus();
             }
         }
+        activityDirty = true;
     }
 
     if (section.dataset.drawerBound !== 'true') {
         section.dataset.drawerBound = 'true';
+
+        if (tabMessages) {
+            tabMessages.addEventListener('click', () => activateDrawerTab('messages', { focusInput: true }));
+        }
+        if (tabActivity) {
+            tabActivity.addEventListener('click', () => activateDrawerTab('activity'));
+        }
+
+        [tabMessages, tabActivity].filter(Boolean).forEach((tabEl) => {
+            tabEl.addEventListener('keydown', (e) => {
+                if (e.key === 'ArrowRight' || e.key === 'ArrowLeft' || e.key === 'Home' || e.key === 'End') {
+                    e.preventDefault();
+                    const nextTab = (e.key === 'Home')
+                        ? 'messages'
+                        : (e.key === 'End' ? 'activity' : (activeTab === 'messages' ? 'activity' : 'messages'));
+                    activateDrawerTab(nextTab);
+                    const focusBtn = nextTab === 'activity' ? tabActivity : tabMessages;
+                    if (focusBtn) focusBtn.focus();
+                }
+            });
+        });
+
+        const retryBtn = document.getElementById('invoice_drawer_activity_retry_btn');
+        if (retryBtn) {
+            retryBtn.addEventListener('click', () => loadDrawerActivities(true));
+        }
+
+        const refreshBtn = document.getElementById('invoice_drawer_activity_refresh_btn');
+        if (refreshBtn) {
+            refreshBtn.addEventListener('click', () => loadDrawerActivities(true));
+        }
 
         if (openBtn) {
             openBtn.addEventListener('click', (e) => {
@@ -569,10 +1319,17 @@ function initInvoiceConversation() {
             closeConversationDrawer(false);
         }, { once: true });
 
-        // Auto-open when arriving via notification deep-link (#invoice_conversation_section)
+        // Auto-open when arriving via notification deep-link or query param
         const params = new URLSearchParams(window.location.search);
-        if (window.location.hash === '#invoice_conversation_section' || params.get('open_conversation') === 'true') {
-            openConversationDrawer(true);
+        const requestedTab = params.get('tab') === 'activity' || window.location.hash === '#invoice_activity_tab'
+            ? 'activity'
+            : 'messages';
+        if (
+            window.location.hash === '#invoice_conversation_section' ||
+            window.location.hash === '#invoice_activity_tab' ||
+            params.get('open_conversation') === 'true'
+        ) {
+            openConversationDrawer(true, requestedTab);
         }
     }
 
@@ -814,26 +1571,30 @@ function initInvoiceConversation() {
         }
     });
 
-    // Drag-and-drop file staging anywhere on the conversation drawer
+    // Drag-and-drop file staging anywhere on the conversation drawer (Messages tab only)
     let dragDepth = 0;
     section.addEventListener('dragenter', (e) => {
+        if (activeTab !== 'messages') return;
         if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
         e.preventDefault();
         dragDepth += 1;
         section.classList.add('is-drag-over');
     });
     section.addEventListener('dragover', (e) => {
+        if (activeTab !== 'messages') return;
         if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
         e.preventDefault();
         e.dataTransfer.dropEffect = 'copy';
     });
     section.addEventListener('dragleave', () => {
+        if (activeTab !== 'messages') return;
         dragDepth = Math.max(0, dragDepth - 1);
         if (dragDepth === 0) {
             section.classList.remove('is-drag-over');
         }
     });
     section.addEventListener('drop', (e) => {
+        if (activeTab !== 'messages') return;
         if (!e.dataTransfer || !e.dataTransfer.files || e.dataTransfer.files.length === 0) return;
         e.preventDefault();
         dragDepth = 0;

@@ -571,6 +571,49 @@ class InvoiceMessagesControllerTest < ActionDispatch::IntegrationTest
     assert_equal minimal_pdf_bytes, response.body
   end
 
+  test "renders Messages and Activity tabs inside conversation drawer with authorized activities endpoint" do
+    sign_in @sender
+    get invoice_path(@sale_invoice)
+    assert_response :success
+
+    expected_activities_url = activities_path(trackable_type: "Invoice", trackable_id: @sale_invoice.id)
+
+    # Drawer carries safe activities endpoint and renders both tabs & panels
+    assert_select "aside#invoice_conversation_section[data-activities-url=?][data-invoice-id=?]",
+                  expected_activities_url,
+                  @sale_invoice.id.to_s
+    assert_select "#invoice_conversation_section [role='tablist']" do
+      assert_select "button#invoice_drawer_tab_messages.is-active[aria-selected='true'][aria-controls='invoice_drawer_panel_messages']", text: /Messages/
+      assert_select "button#invoice_drawer_tab_activity[aria-selected='false'][aria-controls='invoice_drawer_panel_activity']", text: /Activity/
+    end
+    assert_select "#invoice_drawer_panel_messages[role='tabpanel']:not([hidden])", count: 1
+    assert_select "#invoice_drawer_panel_activity[role='tabpanel'][hidden]", count: 1
+    assert_select "#invoice_drawer_panel_activity #invoice_drawer_activity_overview", count: 1
+    assert_select "#invoice_drawer_panel_activity #invoice_drawer_payment_section", count: 1
+    assert_select "#invoice_drawer_panel_activity #invoice_drawer_history_section", count: 1
+    assert_select "#invoice_drawer_panel_activity #invoice_drawer_activity_refresh_btn", count: 1
+    assert_select "#invoice_drawer_panel_activity #invoice_drawer_activity_retry_btn", count: 1
+
+    # Activity tab UI must stay outside #invoice_card so PDF exports remain clean
+    assert_select "#invoice_card #invoice_drawer_panel_activity", count: 0
+
+    # Fetching the drawer's activities URL returns no-store JSON with timeline & payment summary
+    get expected_activities_url, headers: { "Accept" => "application/json" }
+    assert_response :success
+    assert_includes response.headers["Cache-Control"].to_s, "no-store"
+    json = JSON.parse(response.body)
+    assert_equal true, json["success"]
+    assert_equal @sale_invoice.id, json["trackable_id"]
+    assert_not_nil json["payment_summary"]
+    assert json["activities"].any? { |a| a["action"] == "invoice_created" }
+    sign_out @sender
+
+    # Outsider cannot query the drawer's activities endpoint
+    sign_in @outsider
+    get expected_activities_url, headers: { "Accept" => "application/json" }
+    assert_response :forbidden
+  end
+
   private
 
   def build_uploaded_file(filename, content_type, content)

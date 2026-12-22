@@ -7,6 +7,8 @@
               else
                 "invoice"
               end
+  resource_title = invoice.standard? ? "Invoice ##{invoice.invoice_number}" : "#{invoice.invoice_category.humanize} ##{invoice.invoice_number}"
+  activities_url = activities_path(trackable_type: "Invoice", trackable_id: invoice.id)
   counterparty_company = invoice.conversation_counterparty_company
   counterparty_name = counterparty_company&.name.presence || (invoice.purchase? ? "Sender" : "Recipient")
   counterparty_words = counterparty_name.to_s.scan(/[[:alnum:]]+/)
@@ -43,6 +45,9 @@
        aria-modal="false"
        aria-hidden="true"
        aria-labelledby="invoice_conversation_heading"
+       data-invoice-id="<%= invoice.id %>"
+       data-activities-url="<%= activities_url %>"
+       data-resource-title="<%= resource_title %>"
        tabindex="-1">
   <div class="invoice-conversation-header">
     <div class="invoice-conversation-header-peer">
@@ -76,108 +81,274 @@
     </div>
   </div>
 
-  <div class="invoice-conversation-thread"
-       id="invoice_messages_list"
-       role="log"
-       aria-live="polite"
-       aria-relevant="additions">
-    <% if messages.empty? %>
-      <div class="invoice-conversation-empty" id="invoice_conversation_empty">
-        <p class="invoice-conversation-empty-copy mb-0">
-          No messages yet. Send a quick note or attach a file about this <%= doc_label %>.
-        </p>
+  <!-- Drawer Section Tabs: Messages | Activity -->
+  <div class="invoice-drawer-tabs" role="tablist" aria-label="Invoice Drawer Sections">
+    <button type="button"
+            id="invoice_drawer_tab_messages"
+            class="invoice-drawer-tab is-active"
+            role="tab"
+            aria-selected="true"
+            aria-controls="invoice_drawer_panel_messages"
+            data-drawer-tab="messages">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/>
+      </svg>
+      <span>Messages</span>
+      <span id="invoice_drawer_messages_tab_count"
+            class="invoice-drawer-tab-count<%= ' d-none' if messages.empty? %>"><%= messages.size %></span>
+    </button>
+
+    <button type="button"
+            id="invoice_drawer_tab_activity"
+            class="invoice-drawer-tab"
+            role="tab"
+            aria-selected="false"
+            aria-controls="invoice_drawer_panel_activity"
+            data-drawer-tab="activity">
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="10"/>
+        <polyline points="12 6 12 12 16 14"/>
+      </svg>
+      <span>Activity</span>
+      <span id="invoice_drawer_activity_tab_count"
+            class="invoice-drawer-tab-count d-none">0</span>
+    </button>
+  </div>
+
+  <!-- Panel 1: Conversation Messages -->
+  <div id="invoice_drawer_panel_messages"
+       class="invoice-drawer-panel invoice-drawer-panel--messages"
+       role="tabpanel"
+       aria-labelledby="invoice_drawer_tab_messages">
+    <div class="invoice-conversation-thread"
+         id="invoice_messages_list"
+         role="log"
+         aria-live="polite"
+         aria-relevant="additions">
+      <% if messages.empty? %>
+        <div class="invoice-conversation-empty" id="invoice_conversation_empty">
+          <p class="invoice-conversation-empty-copy mb-0">
+            No messages yet. Send a quick note or attach a file about this <%= doc_label %>.
+          </p>
+        </div>
+      <% else %>
+        <% messages.each_with_index do |message, idx| %>
+          <%
+            curr_key = author_key_for.call(message)
+            prev_key = idx > 0 ? author_key_for.call(messages[idx - 1]) : nil
+            next_key = idx < (messages.size - 1) ? author_key_for.call(messages[idx + 1]) : nil
+          %>
+          <%= render "invoices/partials/conversation_message",
+                     message: message,
+                     viewer: current_user,
+                     invoice: invoice,
+                     group_first: (curr_key != prev_key),
+                     group_last: (curr_key != next_key) %>
+        <% end %>
+      <% end %>
+    </div>
+
+    <% if locked_reason.present? %>
+      <div class="invoice-conversation-locked" id="invoice_conversation_locked" role="status">
+        <i class="fa-solid fa-lock" aria-hidden="true"></i>
+        <span><%= locked_reason %></span>
       </div>
     <% else %>
-      <% messages.each_with_index do |message, idx| %>
-        <%
-          curr_key = author_key_for.call(message)
-          prev_key = idx > 0 ? author_key_for.call(messages[idx - 1]) : nil
-          next_key = idx < (messages.size - 1) ? author_key_for.call(messages[idx + 1]) : nil
-        %>
-        <%= render "invoices/partials/conversation_message",
-                   message: message,
-                   viewer: current_user,
-                   invoice: invoice,
-                   group_first: (curr_key != prev_key),
-                   group_last: (curr_key != next_key) %>
+      <%= form_with url: invoice_messages_path(invoice),
+                    scope: :invoice_message,
+                    method: :post,
+                    local: true,
+                    multipart: true,
+                    html: {
+                      id: "invoice_message_form",
+                      class: "invoice-conversation-composer",
+                      data: { turbo: false, ajax_managed: "true" }
+                    } do %>
+        <div id="invoice_message_error" class="invoice-conversation-error d-none" role="alert"></div>
+        <div id="invoice_message_staged_files"
+             class="invoice-staged-files d-none"
+             aria-live="polite"
+             aria-label="Selected Attachments"></div>
+
+        <div class="invoice-messenger-bar">
+          <label for="invoice_message_attachments" class="visually-hidden">Attach Files</label>
+          <input type="file"
+                 name="invoice_message[attachments][]"
+                 id="invoice_message_attachments"
+                 class="d-none"
+                 multiple
+                 accept="<%= accepted_file_types %>"
+                 data-max-files="<%= InvoiceMessage::MAX_ATTACHMENTS %>"
+                 data-max-bytes="<%= InvoiceMessage::MAX_ATTACHMENT_BYTES %>">
+
+          <button type="button"
+                  id="invoice_message_attach_btn"
+                  class="invoice-messenger-attach-btn"
+                  aria-label="Attach Files"
+                  title="Attach files (PDF, images, CSV, TXT · max 10 MB)">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M21.44 11.05l-8.49 8.49a5.5 5.5 0 01-7.78-7.78l8.49-8.49a3.5 3.5 0 014.95 4.95l-8.49 8.49a1.5 1.5 0 01-2.12-2.12l7.78-7.78"
+                    stroke="currentColor"
+                    stroke-width="1.8"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"/>
+            </svg>
+          </button>
+
+          <label for="invoice_message_body" class="visually-hidden">Message</label>
+          <div class="invoice-messenger-input-wrap">
+            <textarea name="invoice_message[body]"
+                      id="invoice_message_body"
+                      class="invoice-messenger-input"
+                      rows="1"
+                      maxlength="<%= InvoiceMessage::MAX_BODY_LENGTH %>"
+                      placeholder="Message <%= counterparty_name %>..."></textarea>
+            <span id="invoice_message_char_count"
+                  class="invoice-conversation-char-count d-none"
+                  data-max-length="<%= InvoiceMessage::MAX_BODY_LENGTH %>">0 / <%= InvoiceMessage::MAX_BODY_LENGTH %></span>
+          </div>
+
+          <button type="submit"
+                  id="invoice_message_submit_btn"
+                  class="invoice-messenger-send-btn"
+                  aria-label="Send Message"
+                  title="Send Message">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+              <path d="M4 12L20 4L13 20L10.5 13.5L4 12Z"
+                    stroke="currentColor"
+                    stroke-width="1.85"
+                    stroke-linejoin="round"
+                    stroke-linecap="round"/>
+            </svg>
+          </button>
+        </div>
       <% end %>
     <% end %>
   </div>
 
-  <% if locked_reason.present? %>
-    <div class="invoice-conversation-locked" id="invoice_conversation_locked" role="status">
-      <i class="fa-solid fa-lock" aria-hidden="true"></i>
-      <span><%= locked_reason %></span>
+  <!-- Panel 2: Invoice Activity Timeline -->
+  <div id="invoice_drawer_panel_activity"
+       class="invoice-drawer-panel invoice-drawer-panel--activity"
+       role="tabpanel"
+       aria-labelledby="invoice_drawer_tab_activity"
+       hidden>
+    <div id="invoice_drawer_activity_loading" class="invoice-activity-state d-none" role="status">
+      <div class="spinner-border spinner-border-sm text-primary" aria-hidden="true"></div>
+      <span>Loading activity timeline...</span>
     </div>
-  <% else %>
-    <%= form_with url: invoice_messages_path(invoice),
-                  scope: :invoice_message,
-                  method: :post,
-                  local: true,
-                  multipart: true,
-                  html: {
-                    id: "invoice_message_form",
-                    class: "invoice-conversation-composer",
-                    data: { turbo: false, ajax_managed: "true" }
-                  } do %>
-      <div id="invoice_message_error" class="invoice-conversation-error d-none" role="alert"></div>
-      <div id="invoice_message_staged_files"
-           class="invoice-staged-files d-none"
-           aria-live="polite"
-           aria-label="Selected Attachments"></div>
 
-      <div class="invoice-messenger-bar">
-        <label for="invoice_message_attachments" class="visually-hidden">Attach Files</label>
-        <input type="file"
-               name="invoice_message[attachments][]"
-               id="invoice_message_attachments"
-               class="d-none"
-               multiple
-               accept="<%= accepted_file_types %>"
-               data-max-files="<%= InvoiceMessage::MAX_ATTACHMENTS %>"
-               data-max-bytes="<%= InvoiceMessage::MAX_ATTACHMENT_BYTES %>">
+    <div id="invoice_drawer_activity_error" class="invoice-activity-error d-none" role="alert">
+      <div class="invoice-activity-error-copy">
+        <i class="fa-solid fa-triangle-exclamation" aria-hidden="true"></i>
+        <span id="invoice_drawer_activity_error_msg">Failed to load activity history.</span>
+      </div>
+      <button type="button" id="invoice_drawer_activity_retry_btn" class="invoice-activity-retry-btn">Retry</button>
+    </div>
 
-        <button type="button"
-                id="invoice_message_attach_btn"
-                class="invoice-messenger-attach-btn"
-                aria-label="Attach Files"
-                title="Attach files (PDF, images, CSV, TXT · max 10 MB)">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M21.44 11.05l-8.49 8.49a5.5 5.5 0 01-7.78-7.78l8.49-8.49a3.5 3.5 0 014.95 4.95l-8.49 8.49a1.5 1.5 0 01-2.12-2.12l7.78-7.78"
-                  stroke="currentColor"
-                  stroke-width="1.8"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"/>
-          </svg>
-        </button>
+    <div id="invoice_drawer_activity_content" class="invoice-activity-content d-none">
+      <div id="invoice_drawer_activity_inline_error" class="invoice-activity-error d-none" role="alert"></div>
 
-        <label for="invoice_message_body" class="visually-hidden">Message</label>
-        <div class="invoice-messenger-input-wrap">
-          <textarea name="invoice_message[body]"
-                    id="invoice_message_body"
-                    class="invoice-messenger-input"
-                    rows="1"
-                    maxlength="<%= InvoiceMessage::MAX_BODY_LENGTH %>"
-                    placeholder="Message <%= counterparty_name %>..."></textarea>
-          <span id="invoice_message_char_count"
-                class="invoice-conversation-char-count d-none"
-                data-max-length="<%= InvoiceMessage::MAX_BODY_LENGTH %>">0 / <%= InvoiceMessage::MAX_BODY_LENGTH %></span>
+      <!-- Section 1: Overview -->
+      <section class="invoice-activity-section" id="invoice_drawer_activity_overview">
+        <div class="invoice-activity-section-head">
+          <span class="invoice-activity-section-title">Overview</span>
+          <button type="button"
+                  id="invoice_drawer_activity_refresh_btn"
+                  class="invoice-activity-refresh-btn"
+                  title="Refresh Activity"
+                  aria-label="Refresh Activity">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M21 12a9 9 0 1 1-2.64-6.36"/>
+              <polyline points="21 3 21 9 15 9"/>
+            </svg>
+            <span>Refresh</span>
+          </button>
+        </div>
+        <div class="invoice-activity-overview-grid">
+          <div class="invoice-activity-stat">
+            <span class="invoice-activity-stat-label">Resource</span>
+            <span class="invoice-activity-stat-value" id="invoice_drawer_summary_title"><%= resource_title %></span>
+          </div>
+          <div class="invoice-activity-stat">
+            <span class="invoice-activity-stat-label">Type</span>
+            <span class="invoice-activity-stat-value" id="invoice_drawer_summary_type"><%= doc_label.titleize %></span>
+          </div>
+          <div class="invoice-activity-stat">
+            <span class="invoice-activity-stat-label">Total Events</span>
+            <span class="invoice-activity-stat-value tabular-nums" id="invoice_drawer_summary_count">-</span>
+          </div>
+          <div class="invoice-activity-stat">
+            <span class="invoice-activity-stat-label">Latest Activity</span>
+            <span class="invoice-activity-stat-value tabular-nums" id="invoice_drawer_summary_latest">-</span>
+          </div>
+        </div>
+      </section>
+
+      <!-- Section 2: Payment Receipts (Invoices only) -->
+      <section class="invoice-activity-section d-none" id="invoice_drawer_payment_section">
+        <div class="invoice-activity-section-head">
+          <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
+            <span class="invoice-activity-section-title">Payment Receipts</span>
+            <span class="badge rounded-pill" id="invoice_drawer_payment_status_badge">Sent</span>
+            <span class="invoice-activity-subtext tabular-nums" id="invoice_drawer_payment_subtext"></span>
+          </div>
+          <button type="button" class="invoice-activity-primary-btn d-none" id="invoice_drawer_record_payment_btn">
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <line x1="12" y1="5" x2="12" y2="19"/>
+              <line x1="5" y1="12" x2="19" y2="12"/>
+            </svg>
+            <span id="invoice_drawer_record_payment_btn_text">Add Payment</span>
+          </button>
         </div>
 
-        <button type="submit"
-                id="invoice_message_submit_btn"
-                class="invoice-messenger-send-btn"
-                aria-label="Send Message"
-                title="Send Message">
-          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-            <path d="M4 12L20 4L13 20L10.5 13.5L4 12Z"
-                  stroke="currentColor"
-                  stroke-width="1.85"
-                  stroke-linejoin="round"
-                  stroke-linecap="round"/>
-          </svg>
-        </button>
-      </div>
-    <% end %>
-  <% end %>
+        <div class="invoice-activity-payment-metrics">
+          <div class="invoice-activity-metric">
+            <span class="invoice-activity-stat-label">Invoice Total</span>
+            <span class="invoice-activity-metric-val tabular-nums" id="invoice_drawer_payment_grand_total">-</span>
+          </div>
+          <div class="invoice-activity-metric">
+            <span class="invoice-activity-stat-label">Total Paid</span>
+            <span class="invoice-activity-metric-val text-success tabular-nums" id="invoice_drawer_payment_total_paid">-</span>
+          </div>
+          <div class="invoice-activity-metric">
+            <span class="invoice-activity-stat-label">Remaining</span>
+            <span class="invoice-activity-metric-val tabular-nums" id="invoice_drawer_payment_remaining">-</span>
+          </div>
+        </div>
+
+        <div class="invoice-activity-progress-wrap">
+          <div class="invoice-activity-progress-track">
+            <div class="invoice-activity-progress-bar"
+                 id="invoice_drawer_payment_progress_bar"
+                 role="progressbar"
+                 style="width: 0%;"
+                 aria-valuenow="0"
+                 aria-valuemin="0"
+                 aria-valuemax="100"></div>
+          </div>
+          <span class="invoice-activity-progress-pct tabular-nums" id="invoice_drawer_payment_percent">0%</span>
+        </div>
+
+        <div id="invoice_drawer_payment_list" class="invoice-activity-receipts d-none"></div>
+
+        <div id="invoice_drawer_payment_empty" class="invoice-activity-payment-empty d-none">
+          <span>No payment transactions recorded yet.</span>
+          <button type="button" id="invoice_drawer_payment_empty_record_btn" class="invoice-activity-link-btn d-none">
+            + Mark as Partially Paid
+          </button>
+        </div>
+      </section>
+
+      <!-- Section 3: Activity History -->
+      <section class="invoice-activity-section" id="invoice_drawer_history_section">
+        <div class="invoice-activity-section-head">
+          <span class="invoice-activity-section-title">Activity History</span>
+        </div>
+        <ol id="invoice_drawer_activity_list" class="invoice-activity-timeline list-unstyled mb-0"></ol>
+        <div id="invoice_drawer_activity_empty" class="invoice-activity-empty d-none">
+          No activities recorded yet.
+        </div>
+      </section>
+    </div>
+  </div>
 </aside>

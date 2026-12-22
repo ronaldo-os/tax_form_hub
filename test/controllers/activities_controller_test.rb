@@ -234,6 +234,7 @@ class ActivitiesControllerTest < ActionDispatch::IntegrationTest
 
     get activities_url, params: { trackable_type: "Invoice", trackable_id: @invoice.id }
     assert_response :success
+    assert_includes response.headers["Cache-Control"].to_s, "no-store"
 
     json = JSON.parse(response.body)
     assert_equal true, json["success"]
@@ -242,5 +243,21 @@ class ActivitiesControllerTest < ActionDispatch::IntegrationTest
     assert_includes actions, "invoice_created"
     assert_includes actions, "invoice_sent"
     assert_includes actions, "rejected"
+  end
+
+  test "company member via company_memberships can fetch company invoice activities" do
+    @invoice.update!(sale_from: @company)
+    teammate = User.create!(
+      email: "teammate_act_#{SecureRandom.hex(4)}@example.com",
+      name: "Teammate",
+      password: "SecurePass#2026!xyz"
+    )
+    @company.company_memberships.create!(user: teammate, role: "member", invited_by: @user)
+
+    sign_in teammate
+    get activities_url, params: { trackable_type: "Invoice", trackable_id: @invoice.id }
+    assert_response :success
+    json = JSON.parse(response.body)
+    assert_equal true, json["success"]
   end
 end

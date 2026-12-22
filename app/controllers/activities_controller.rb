@@ -6,6 +6,8 @@ class ActivitiesController < ApplicationController
   ALLOWED_TRACKABLE_TYPES = %w[Invoice TaxSubmission].freeze
 
   def index
+    response.headers["Cache-Control"] = "no-store"
+
     trackable_type = params[:trackable_type].to_s.camelize
     trackable_id = params[:trackable_id].to_i
 
@@ -87,7 +89,7 @@ class ActivitiesController < ApplicationController
     return true if current_user.superadmin?
     return true if invoice.user_id == current_user.id
 
-    my_company_ids = (current_user.companies.pluck(:id) << current_user.company_id).compact.uniq
+    my_company_ids = (current_user.accessible_companies.pluck(:id) << current_user.company_id).compact.uniq
     return true if my_company_ids.include?(invoice.recipient_company_id)
     return true if my_company_ids.include?(invoice.sale_from_id)
 
@@ -98,7 +100,7 @@ class ActivitiesController < ApplicationController
     return true if current_user.superadmin?
     return true if submission.email.to_s.downcase == current_user.email.to_s.downcase
 
-    my_company_ids = (current_user.companies.pluck(:id) << current_user.company_id).compact.uniq
+    my_company_ids = (current_user.accessible_companies.pluck(:id) << current_user.company_id).compact.uniq
     return true if my_company_ids.include?(submission.company_id)
 
     if submission.invoice.present?
