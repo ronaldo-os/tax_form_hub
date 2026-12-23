@@ -18,6 +18,7 @@ class Invoice < ApplicationRecord
   has_many :tax_submissions
   has_many :payments, dependent: :destroy
   has_many :invoice_messages, dependent: :destroy
+  has_many :invoice_conversation_participants, dependent: :destroy
   has_many :activities, as: :trackable, dependent: :destroy
   has_many_attached :attachments
 
@@ -177,6 +178,171 @@ class Invoice < ApplicationRecord
   def conversation_locked_reason
     if conversation_counterparty_company&.tombstoned?
       "This partner account has been deleted. New messages are disabled."
+    end
+  end
+
+  def conversation_side_for_invoice
+    purchase? ? "recipient" : "sender"
+  end
+
+  def conversation_company_for_side(side)
+    side.to_s == "recipient" ? conversation_recipient_company : conversation_sender_company
+  end
+
+  def conversation_participant_record_for(target_user)
+    return nil unless target_user
+
+    invoice_conversation_participants.includes(:company).find_by(user_id: target_user.id)
+  end
+
+  def conversation_participant?(target_user)
+    return false unless target_user
+
+    record = conversation_participant_record_for(target_user)
+    record.present? && record.active_company_member?
+  end
+
+  def conversation_accessible_by?(target_user)
+    return false unless target_user
+
+    user_id == target_user.id || conversation_participant?(target_user)
+  end
+
+  def conversation_side_for(target_user)
+    return nil unless target_user
+    return conversation_side_for_invoice if user_id == target_user.id
+
+    record = conversation_participant_record_for(target_user)
+    return record.side if record&.active_company_member?
+
+    nil
+  end
+
+  def conversation_company_for(target_user)
+    side = conversation_side_for(target_user)
+    side.present? ? conversation_company_for_side(side) : nil
+  end
+
+  def conversation_participant_entries
+    counterpart = counterpart_invoice
+    sale_inv = sale? ? self : counterpart
+    purchase_inv = purchase? ? self : counterpart
+    sender_company = conversation_sender_company
+    recipient_company = conversation_recipient_company
+
+    entries = []
+    seen_user_ids = {}
+
+    append_entry = lambda do |user:, company:, side:, is_primary:, target_invoice:, participant_record: nil|
+      return if user.blank? || seen_user_ids[user.id]
+
+      seen_user_ids[user.id] = true
+      entries << {
+        participant_id: participant_record&.id,
+        user: user,
+        company: company,
+        side: side,
+        is_primary: is_primary,
+        added_by_id: participant_record&.added_by_id,
+        company_role: company&.role_for(user),
+        target_invoice: target_invoice
+      }
+    end
+
+    # Primary sender owner
+    primary_sender = sale_inv&.user || sender_company&.user
+    if primary_sender.present? && !sender_company&.tombstoned?
+      append_entry.call(
+        user: primary_sender,
+        company: sender_company,
+        side: "sender",
+        is_primary: true,
+        target_invoice: sale_inv || self
+      )
+    end
+
+    # Primary recipient owner (omitted on unsent drafts)
+    if status != "draft" || purchase?
+      primary_recipient = purchase_inv&.user || recipient_company&.user
+      if primary_recipient.present? && !recipient_company&.tombstoned?
+        append_entry.call(
+          user: primary_recipient,
+          company: recipient_company,
+          side: "recipient",
+          is_primary: true,
+          target_invoice: purchase_inv
+        )
+      end
+    end
+
+    # Explicitly added participants across mirrored sale & purchase invoices
+    participant_records = InvoiceConversationParticipant
+      .where(invoice_id: conversation_invoice_ids)
+      .includes(:user, :company, :added_by)
+      .chronological
+      .to_a
+
+    participant_records.each do |rec|
+      next unless rec.active_company_member?
+      next if status == "draft" && sale? && rec.recipient_side?
+
+      side_company = rec.company || conversation_company_for_side(rec.side)
+      side_invoice = rec.sender_side? ? (sale_inv || self) : (purchase_inv || (purchase? ? self : nil))
+      append_entry.call(
+        user: rec.user,
+        company: side_company,
+        side: rec.side,
+        is_primary: false,
+        target_invoice: side_invoice,
+        participant_record: rec
+      )
+    end
+
+    entries
+  end
+
+  def conversation_addable_colleagues_for(actor)
+    return [] if actor.blank? || conversation_locked_reason.present?
+
+    actor_side = conversation_side_for(actor)
+    return [] if actor_side.blank?
+
+    actor_company = conversation_company_for_side(actor_side)
+    return [] unless actor_company.present? && !actor_company.tombstoned? && actor_company.member?(actor)
+
+    existing_user_ids = conversation_participant_entries.map { |entry| entry[:user]&.id }.compact.to_set
+    actor_company.roster_memberships.select do |membership|
+      membership.user.present? && !existing_user_ids.include?(membership.user_id)
+    end
+  end
+
+  def can_remove_conversation_participant?(actor, participant_record)
+    return false if actor.blank? || participant_record.blank?
+    return false unless conversation_invoice_ids.include?(participant_record.invoice_id)
+
+    actor_side = conversation_side_for(actor)
+    return false unless actor_side.present? && actor_side == participant_record.side
+
+    primary_ids = [ user_id, counterpart_invoice&.user_id ].compact
+    return false if primary_ids.include?(participant_record.user_id)
+
+    return true if participant_record.user_id == actor.id
+    return true if user_id == actor.id
+    return true if participant_record.added_by_id == actor.id
+
+    actor_company = conversation_company_for_side(actor_side)
+    actor_company.present? && actor_company.manager?(actor)
+  end
+
+  def conversation_notification_recipients(excluding_user: nil)
+    conversation_participant_entries.filter_map do |entry|
+      recipient_user = entry[:user]
+      target_inv = entry[:target_invoice]
+      next if recipient_user.blank? || target_inv.blank?
+      next if excluding_user.present? && recipient_user.id == excluding_user.id
+      next unless target_inv.conversation_accessible_by?(recipient_user)
+
+      { user: recipient_user, invoice: target_inv, side: entry[:side] }
     end
   end
 

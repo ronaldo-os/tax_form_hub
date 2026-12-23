@@ -402,14 +402,16 @@ function buildInvoiceMessageElement(msg, threadEl) {
     const isOwn = Boolean(msg.is_own);
     const companyName = (msg.author_company_name || '').trim();
     const authorName = (msg.author_name || '').trim();
-    const primaryLabel = companyName || authorName || 'User';
+    const primaryLabel = (authorName && companyName && authorName !== companyName && authorName !== 'Deleted User')
+        ? `${authorName} · ${companyName}`
+        : (companyName || authorName || 'User');
 
     const article = document.createElement('article');
     article.className = 'invoice-message-item ' + (isOwn ? 'is-own' : 'is-counterparty') + ' is-group-last';
     article.id = 'invoice_message_' + msg.id;
     article.setAttribute('data-message-id', String(msg.id));
     article.setAttribute('data-sender-role', msg.sender_role || 'sender');
-    article.setAttribute('data-author-key', (isOwn ? 'own:' : 'other:') + primaryLabel);
+    article.setAttribute('data-author-key', (isOwn ? 'own:' : 'other:') + (msg.user_id || primaryLabel));
 
     if (!isOwn) {
         const avatarSlot = document.createElement('div');
@@ -759,11 +761,222 @@ function initInvoiceConversation() {
     const tabActivity = document.getElementById('invoice_drawer_tab_activity');
     const panelMessages = document.getElementById('invoice_drawer_panel_messages');
     const panelActivity = document.getElementById('invoice_drawer_panel_activity');
+    const participantsToggleBtn = document.getElementById('invoice_participants_toggle_btn');
+    const participantsPopover = document.getElementById('invoice_participants_popover');
+    const participantsCloseBtn = document.getElementById('close_invoice_participants_btn');
+    const participantsListEl = document.getElementById('invoice_participants_list');
+    const participantsFeedbackEl = document.getElementById('invoice_participants_feedback');
+    const addParticipantForm = document.getElementById('invoice_add_participant_form');
+    const addParticipantSelect = document.getElementById('invoice_participant_user_id');
+    const addParticipantBtn = document.getElementById('invoice_add_participant_btn');
+    const addParticipantEmptyEl = document.getElementById('invoice_add_participant_empty');
 
     let activeTab = 'messages';
     let activityLoaded = false;
     let activityLoading = false;
     let activityDirty = false;
+    let participantsBusy = false;
+
+    function isParticipantsOpen() {
+        return Boolean(participantsPopover && !participantsPopover.hidden);
+    }
+
+    function setParticipantsFeedback(message, isError = false) {
+        if (!participantsFeedbackEl) return;
+        if (!message) {
+            participantsFeedbackEl.textContent = '';
+            participantsFeedbackEl.classList.add('d-none');
+            participantsFeedbackEl.classList.remove('is-error', 'is-success');
+            return;
+        }
+        participantsFeedbackEl.textContent = message;
+        participantsFeedbackEl.classList.remove('d-none', 'is-error', 'is-success');
+        participantsFeedbackEl.classList.add(isError ? 'is-error' : 'is-success');
+    }
+
+    function closeParticipantsPopover(restoreFocus = false) {
+        if (!participantsPopover) return;
+        participantsPopover.hidden = true;
+        if (participantsToggleBtn) {
+            participantsToggleBtn.setAttribute('aria-expanded', 'false');
+            participantsToggleBtn.classList.remove('is-open');
+            if (restoreFocus) participantsToggleBtn.focus();
+        }
+    }
+
+    function openParticipantsPopover() {
+        if (!participantsPopover) return;
+        setParticipantsFeedback('');
+        participantsPopover.hidden = false;
+        if (participantsToggleBtn) {
+            participantsToggleBtn.setAttribute('aria-expanded', 'true');
+            participantsToggleBtn.classList.add('is-open');
+        }
+        refreshParticipantsList();
+    }
+
+    function buildParticipantRowElement(p) {
+        const row = document.createElement('div');
+        row.className = 'invoice-participant-row';
+        row.setAttribute('data-user-id', String(p.user_id || ''));
+
+        const identity = document.createElement('div');
+        identity.className = 'invoice-participant-identity';
+
+        const avatar = document.createElement('div');
+        avatar.className = 'invoice-participant-avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.textContent = p.initials || 'U';
+        identity.appendChild(avatar);
+
+        const meta = document.createElement('div');
+        meta.className = 'invoice-participant-meta';
+
+        const nameLine = document.createElement('div');
+        nameLine.className = 'invoice-participant-name-line';
+
+        const nameSpan = document.createElement('span');
+        nameSpan.className = 'invoice-participant-name';
+        nameSpan.textContent = p.name || 'User';
+        nameLine.appendChild(nameSpan);
+
+        if (p.is_self) {
+            const youTag = document.createElement('span');
+            youTag.className = 'invoice-participant-tag';
+            youTag.textContent = 'You';
+            nameLine.appendChild(youTag);
+        }
+
+        if (p.is_primary) {
+            const primaryPill = document.createElement('span');
+            primaryPill.className = 'invoice-participant-role is-primary';
+            primaryPill.textContent = 'Primary';
+            nameLine.appendChild(primaryPill);
+        } else if (p.company_role_label) {
+            const rolePill = document.createElement('span');
+            rolePill.className = 'invoice-participant-role';
+            rolePill.textContent = p.company_role_label;
+            nameLine.appendChild(rolePill);
+        }
+
+        meta.appendChild(nameLine);
+
+        const subtext = document.createElement('div');
+        subtext.className = 'invoice-participant-subtext';
+        subtext.textContent = p.is_own_company ? (p.email || p.company_name || '') : (p.company_name || '');
+        meta.appendChild(subtext);
+
+        identity.appendChild(meta);
+        row.appendChild(identity);
+
+        if (p.can_remove && typeof p.remove_url === 'string' && p.remove_url.startsWith('/invoices/')) {
+            const removeBtn = document.createElement('button');
+            removeBtn.type = 'button';
+            removeBtn.className = 'invoice-participant-remove-btn';
+            removeBtn.setAttribute('data-remove-url', p.remove_url);
+            removeBtn.setAttribute('data-user-name', p.name || 'Participant');
+            removeBtn.textContent = p.is_self ? 'Leave' : 'Remove';
+            row.appendChild(removeBtn);
+        }
+
+        return row;
+    }
+
+    function renderParticipantsPayload(payload) {
+        if (!payload || !payload.ok) return;
+
+        const participants = Array.isArray(payload.participants) ? payload.participants : [];
+        const addable = Array.isArray(payload.addable_colleagues) ? payload.addable_colleagues : [];
+        const total = participants.length;
+
+        const headerCount = document.getElementById('invoice_participants_count');
+        if (headerCount) headerCount.textContent = String(total);
+
+        const popoverCount = document.getElementById('invoice_participants_popover_count');
+        if (popoverCount) {
+            popoverCount.textContent = `${total} ${total === 1 ? 'person' : 'people'}`;
+        }
+
+        if (participantsListEl) {
+            participantsListEl.replaceChildren();
+
+            const ownSide = participants.filter((p) => p.is_own_company);
+            const otherSide = participants.filter((p) => !p.is_own_company);
+            const viewerCompanyName = payload.viewer_company_name || section.getAttribute('data-viewer-company-name') || 'Your Company';
+
+            if (ownSide.length > 0) {
+                const ownGroup = document.createElement('div');
+                ownGroup.className = 'invoice-participants-group';
+                ownGroup.setAttribute('data-participant-group', 'own');
+
+                const label = document.createElement('div');
+                label.className = 'invoice-participants-group-label';
+                label.textContent = `${viewerCompanyName} (Your Company)`;
+                ownGroup.appendChild(label);
+
+                ownSide.forEach((p) => ownGroup.appendChild(buildParticipantRowElement(p)));
+                participantsListEl.appendChild(ownGroup);
+            }
+
+            if (otherSide.length > 0) {
+                const otherGroup = document.createElement('div');
+                otherGroup.className = 'invoice-participants-group';
+                otherGroup.setAttribute('data-participant-group', 'counterparty');
+
+                const label = document.createElement('div');
+                label.className = 'invoice-participants-group-label';
+                label.textContent = (otherSide[0] && otherSide[0].company_name) || 'Counterparty';
+                otherGroup.appendChild(label);
+
+                otherSide.forEach((p) => otherGroup.appendChild(buildParticipantRowElement(p)));
+                participantsListEl.appendChild(otherGroup);
+            }
+        }
+
+        if (addParticipantSelect && addParticipantForm) {
+            addParticipantSelect.replaceChildren();
+            const promptOpt = document.createElement('option');
+            promptOpt.value = '';
+            promptOpt.textContent = 'Select a team member';
+            addParticipantSelect.appendChild(promptOpt);
+
+            addable.forEach((colleague) => {
+                const opt = document.createElement('option');
+                opt.value = String(colleague.user_id);
+                opt.textContent = colleague.role_label
+                    ? `${colleague.name} (${colleague.role_label})`
+                    : colleague.name;
+                addParticipantSelect.appendChild(opt);
+            });
+
+            const hasAddable = addable.length > 0 && !payload.locked;
+            addParticipantForm.classList.toggle('d-none', !hasAddable);
+            if (addParticipantEmptyEl) {
+                addParticipantEmptyEl.classList.toggle('d-none', hasAddable || Boolean(payload.locked));
+            }
+        }
+    }
+
+    async function refreshParticipantsList() {
+        const participantsUrl = section.getAttribute('data-participants-url') || '';
+        if (!participantsUrl.startsWith('/invoices/')) return;
+
+        try {
+            const response = await fetch(participantsUrl, {
+                method: 'GET',
+                headers: {
+                    'Accept': 'application/json',
+                    'X-Requested-With': 'XMLHttpRequest'
+                },
+                credentials: 'same-origin'
+            });
+            if (!response.ok) return;
+            const payload = await response.json();
+            if (payload && payload.ok) {
+                renderParticipantsPayload(payload);
+            }
+        } catch (_err) { }
+    }
 
     function isDrawerOpen() {
         return section.classList.contains('is-open');
@@ -1236,6 +1449,7 @@ function initInvoiceConversation() {
     }
 
     function closeConversationDrawer(restoreFocus = false) {
+        closeParticipantsPopover(false);
         section.classList.remove('is-open');
         section.setAttribute('aria-hidden', 'true');
         if (backdrop) {
@@ -1252,6 +1466,126 @@ function initInvoiceConversation() {
 
     if (section.dataset.drawerBound !== 'true') {
         section.dataset.drawerBound = 'true';
+
+        if (participantsToggleBtn) {
+            participantsToggleBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                if (isParticipantsOpen()) {
+                    closeParticipantsPopover(false);
+                } else {
+                    openParticipantsPopover();
+                }
+            });
+        }
+
+        if (participantsCloseBtn) {
+            participantsCloseBtn.addEventListener('click', (e) => {
+                e.preventDefault();
+                closeParticipantsPopover(true);
+            });
+        }
+
+        if (participantsListEl) {
+            participantsListEl.addEventListener('click', async (e) => {
+                const btn = e.target && e.target.closest ? e.target.closest('.invoice-participant-remove-btn') : null;
+                if (!btn || participantsBusy) return;
+
+                const removeUrl = btn.getAttribute('data-remove-url') || '';
+                if (!removeUrl.startsWith('/invoices/')) return;
+
+                e.preventDefault();
+                participantsBusy = true;
+                btn.disabled = true;
+                setParticipantsFeedback('');
+
+                try {
+                    const response = await fetch(removeUrl, {
+                        method: 'DELETE',
+                        headers: {
+                            'Accept': 'application/json',
+                            'X-CSRF-Token': getCsrfToken(),
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        credentials: 'same-origin'
+                    });
+                    const payload = await response.json().catch(() => ({}));
+                    if (!response.ok || !payload.ok) {
+                        setParticipantsFeedback(payload.error || 'Unable to remove participant.', true);
+                        btn.disabled = false;
+                        return;
+                    }
+                    if (payload.left_conversation && typeof payload.redirect_url === 'string' && payload.redirect_url.startsWith('/')) {
+                        window.location.href = payload.redirect_url;
+                        return;
+                    }
+                    renderParticipantsPayload(payload);
+                    if (payload.notice) {
+                        setParticipantsFeedback(payload.notice, false);
+                    }
+                } catch (_err) {
+                    setParticipantsFeedback('Network error while updating participants.', true);
+                    btn.disabled = false;
+                } finally {
+                    participantsBusy = false;
+                }
+            });
+        }
+
+        if (addParticipantForm) {
+            addParticipantForm.addEventListener('submit', async (e) => {
+                e.preventDefault();
+                if (participantsBusy || !addParticipantSelect) return;
+
+                const selectedUserId = addParticipantSelect.value;
+                if (!selectedUserId) {
+                    setParticipantsFeedback('Please select a team member to add.', true);
+                    addParticipantSelect.focus();
+                    return;
+                }
+
+                participantsBusy = true;
+                if (addParticipantBtn) addParticipantBtn.disabled = true;
+                setParticipantsFeedback('');
+
+                try {
+                    const response = await fetch(addParticipantForm.action, {
+                        method: 'POST',
+                        headers: {
+                            'Accept': 'application/json',
+                            'Content-Type': 'application/json',
+                            'X-CSRF-Token': getCsrfToken(),
+                            'X-Requested-With': 'XMLHttpRequest'
+                        },
+                        body: JSON.stringify({
+                            invoice_conversation_participant: { user_id: selectedUserId }
+                        }),
+                        credentials: 'same-origin'
+                    });
+                    const payload = await response.json().catch(() => ({}));
+                    if (!response.ok || !payload.ok) {
+                        setParticipantsFeedback(payload.error || 'Unable to add team member.', true);
+                        return;
+                    }
+                    renderParticipantsPayload(payload);
+                    if (payload.notice) {
+                        setParticipantsFeedback(payload.notice, false);
+                    }
+                } catch (_err) {
+                    setParticipantsFeedback('Network error while adding team member.', true);
+                } finally {
+                    participantsBusy = false;
+                    if (addParticipantBtn) addParticipantBtn.disabled = false;
+                }
+            });
+        }
+
+        document.addEventListener('click', (e) => {
+            if (!isParticipantsOpen()) return;
+            if (participantsPopover && participantsPopover.contains(e.target)) return;
+            if (participantsToggleBtn && participantsToggleBtn.contains(e.target)) return;
+            closeParticipantsPopover(false);
+        });
 
         if (tabMessages) {
             tabMessages.addEventListener('click', () => activateDrawerTab('messages', { focusInput: true }));
@@ -1311,7 +1645,11 @@ function initInvoiceConversation() {
         document.addEventListener('keydown', (e) => {
             if (e.key === 'Escape' && document.body.contains(section) && isDrawerOpen()) {
                 e.preventDefault();
-                closeConversationDrawer(true);
+                if (isParticipantsOpen()) {
+                    closeParticipantsPopover(true);
+                } else {
+                    closeConversationDrawer(true);
+                }
             }
         });
 

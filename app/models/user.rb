@@ -27,6 +27,8 @@ class User < ApplicationRecord
   has_many :recommendations, dependent: :destroy
   has_many :invoices
   has_many :invoice_messages, dependent: :nullify
+  has_many :invoice_conversation_participants, dependent: :destroy
+  has_many :participated_invoices, through: :invoice_conversation_participants, source: :invoice
   has_many :payments, dependent: :destroy
   has_many :tax_submissions, through: :invoices
   has_many :subscriptions, dependent: :destroy

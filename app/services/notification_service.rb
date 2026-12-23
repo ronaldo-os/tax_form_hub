@@ -393,17 +393,16 @@ class NotificationService
 
     def notify_invoice_message(invoice, invoice_message, actor = nil)
       return if invoice.blank? || invoice_message.blank?
-      return if invoice.status == "draft"
 
-      counterpart = invoice.counterpart_invoice
-      recipient_user = counterpart&.user || invoice.conversation_counterparty_user
-      return unless recipient_user
-
-      target_invoice = counterpart || resolve_invoice_for_recipient(invoice, recipient_user)
-      return unless target_invoice&.user_id == recipient_user.id
-
+      sender_user = actor || invoice_message.user
       category_name = invoice.quote? ? "Quotation" : (invoice.credit_note? ? "Credit Note" : "Invoice")
-      sender_label = invoice_message.display_company_name.presence || invoice_message.display_author_name
+      author_name = invoice_message.display_author_name
+      company_name = invoice_message.display_company_name
+      sender_label = if author_name.present? && company_name.present? && author_name != company_name
+                       "#{author_name} (#{company_name})"
+                     else
+                       company_name.presence || author_name
+                     end
       preview_body = invoice_message.body.to_s.squish
       attachment_count = invoice_message.attachments.attached? ? invoice_message.attachments.size : 0
 
@@ -419,15 +418,48 @@ class NotificationService
                        "#{sender_label} sent #{attachment_count} attachments"
                      end
 
+      recipients = invoice.conversation_notification_recipients(excluding_user: sender_user)
+
+      # For unsent drafts, notify only same-company teammates and never the recipient company
+      if invoice.status == "draft"
+        actor_side = invoice.conversation_side_for(sender_user) || invoice.conversation_side_for_invoice
+        recipients = recipients.select { |entry| entry[:side] == actor_side }
+      end
+
+      recipients.each do |entry|
+        recipient_user = entry[:user]
+        target_invoice = entry[:invoice]
+        next unless recipient_user && target_invoice
+
+        notify(
+          recipient: recipient_user,
+          actor: sender_user,
+          notifiable: target_invoice,
+          category: :invoices,
+          action: "invoice_message",
+          title: "New Message on #{category_name} ##{invoice.invoice_number}",
+          message: message_text,
+          target_url: "/invoices/#{target_invoice.id}#invoice_conversation_section"
+        )
+      end
+    end
+
+    def notify_invoice_participant_added(invoice:, participant:, actor:)
+      return if invoice.blank? || participant&.user.blank? || actor.blank?
+      return if participant.user_id == actor.id
+
+      category_name = invoice.quote? ? "Quotation" : (invoice.credit_note? ? "Credit Note" : "Invoice")
+      ref_label = invoice.invoice_number.present? ? "#{category_name} ##{invoice.invoice_number}" : category_name
+
       notify(
-        recipient: recipient_user,
-        actor: actor || invoice_message.user,
-        notifiable: target_invoice,
+        recipient: participant.user,
+        actor: actor,
+        notifiable: invoice,
         category: :invoices,
-        action: "invoice_message",
-        title: "New Message on #{category_name} ##{invoice.invoice_number}",
-        message: message_text,
-        target_url: "/invoices/#{target_invoice.id}#invoice_conversation_section"
+        action: "invoice_conversation_participant_added",
+        title: "Added to #{ref_label} Conversation",
+        message: "#{actor.display_name} added you to the conversation on #{ref_label}.",
+        target_url: "/invoices/#{invoice.id}?open_conversation=true#invoice_conversation_section"
       )
     end
   end

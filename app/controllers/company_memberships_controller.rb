@@ -87,6 +87,10 @@ class CompanyMembershipsController < ApplicationController
     removed_user = @membership.user
     @membership.destroy!
 
+    if removed_user
+      InvoiceConversationParticipant.where(user_id: removed_user.id, company_id: @company.id).delete_all
+    end
+
     if removed_user && removed_user.company_id == @company.id
       next_company = removed_user.accessible_companies.first
       removed_user.update_column(:company_id, next_company&.id)

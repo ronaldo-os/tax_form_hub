@@ -48,7 +48,8 @@ class Notification < ApplicationRecord
     if (match = raw_url.match(%r{\A/invoices/(\d+)(#[A-Za-z0-9_-]+)?\z}))
       inv_id = match[1].to_i
       fragment = match[2].to_s
-      if recipient&.invoices&.exists?(id: inv_id)
+      if recipient&.invoices&.exists?(id: inv_id) ||
+         recipient&.invoice_conversation_participants&.exists?(invoice_id: inv_id)
         return raw_url
       end
 
@@ -89,6 +90,8 @@ class Notification < ApplicationRecord
       { icon: "fa-solid fa-receipt", color: "text-warning", bg: "bg-warning-subtle" }
     when "invoice_message"
       { icon: "fa-solid fa-comments", color: "text-primary", bg: "bg-primary-subtle" }
+    when "invoice_conversation_participant_added"
+      { icon: "fa-solid fa-user-plus", color: "text-primary", bg: "bg-primary-subtle" }
     when "recurring_invoice_failed"
       { icon: "fa-solid fa-triangle-exclamation", color: "text-danger", bg: "bg-danger-subtle" }
     when "tax_submitted", "tax_submitted_admin"

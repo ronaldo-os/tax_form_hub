@@ -1,4 +1,5 @@
 <% 
+  is_invoice_owner = local_assigns.key?(:is_invoice_owner) ? local_assigns[:is_invoice_owner] : (@is_invoice_owner.nil? ? (@invoice.user_id == current_user&.id) : @is_invoice_owner)
   doc_type = if @invoice&.quote?
                "Quote"
              elsif @invoice&.credit_note?
@@ -55,13 +56,13 @@
         <i class="fa-solid fa-clock-rotate-left"></i>
         <span>History</span>
       </button>
-    <% if @invoice.subscription_contract? %>
+    <% if is_invoice_owner && @invoice.subscription_contract? %>
       <%= link_to subscription_path(@invoice), class: "btn btn-outline-primary btn-md d-inline-flex align-items-center gap-1.5" do %>
         <i class="fa-solid fa-arrows-rotate"></i>
         <span>Subscription</span>
       <% end %>
     <% end %>
-    <% if @invoice.invoice_type == "sale" && !["sent", "approved", "rejected", "partially_paid", "paid"].include?(@invoice.status) %>
+    <% if is_invoice_owner && @invoice.invoice_type == "sale" && !["sent", "approved", "rejected", "partially_paid", "paid"].include?(@invoice.status) %>
         <%= link_to "Modify", edit_invoice_path(@invoice, tab: params[:tab]), class: "btn btn-secondary btn-md" %>
 
         <%= button_to "Send",
@@ -73,7 +74,7 @@
             name: "commit_action",
             value: "send" %>
 
-    <% elsif @invoice.standard? && @invoice.invoice_type == "sale" && ["sent", "approved", "partially_paid", "paid"].include?(@invoice.status) %>
+    <% elsif is_invoice_owner && @invoice.standard? && @invoice.invoice_type == "sale" && ["sent", "approved", "partially_paid", "paid"].include?(@invoice.status) %>
         <% if %w[sent approved partially_paid].include?(@invoice.status) && !@invoice.has_associated_credit_note? %>
           <button type="button" 
                   class="btn btn-primary btn-md d-inline-flex align-items-center gap-1.5"
@@ -101,20 +102,26 @@
           <p class="mb-0 text-danger-emphasis small"><%= recurring_err['message'] %></p>
         </div>
       </div>
-      <div>
-        <%= button_to retry_invoicing_subscription_path(@invoice), method: :post, class: "btn btn-danger btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-2" do %>
-          <i class="fa-solid fa-rotate-right"></i>
-          <span>Retry Generation</span>
-        <% end %>
-      </div>
+      <% if is_invoice_owner %>
+        <div>
+          <%= button_to retry_invoicing_subscription_path(@invoice), method: :post, class: "btn btn-danger btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-2" do %>
+            <i class="fa-solid fa-rotate-right"></i>
+            <span>Retry Generation</span>
+          <% end %>
+        </div>
+      <% end %>
     </div>
   <% end %>
 
   <%= render "invoices/partials/invoice_card", invoice: @invoice %>
 
-  <%= render "invoices/partials/conversation", invoice: @invoice, messages: @invoice_messages %>
+  <%= render "invoices/partials/conversation",
+             invoice: @invoice,
+             messages: @invoice_messages,
+             participants: @conversation_participants,
+             addable_colleagues: @conversation_addable_colleagues %>
 
-  <%= render "invoices/partials/record_payment_modal", invoice: @invoice if @invoice.invoice_type == "sale" && %w[sent approved partially_paid].include?(@invoice.status) && !@invoice.has_associated_credit_note? %>
+  <%= render "invoices/partials/record_payment_modal", invoice: @invoice if is_invoice_owner && @invoice.invoice_type == "sale" && %w[sent approved partially_paid].include?(@invoice.status) && !@invoice.has_associated_credit_note? %>
 
   </div>
 </div>

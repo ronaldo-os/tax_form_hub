@@ -82,6 +82,7 @@ Rails.application.routes.draw do
     resources :messages, only: [:create], controller: "invoice_messages" do
       get "attachments/:attachment_id", on: :member, action: :download_attachment, as: :attachment
     end
+    resources :participants, only: [:index, :create, :destroy], controller: "invoice_conversation_participants"
   end
 
 

@@ -1,7 +1,22 @@
 <%
   target_invoice = local_assigns[:invoice] || message.invoice
   is_own = viewer.present? && message.user_id.present? && message.user_id == viewer.id
-  primary_label = message.display_company_name.presence || message.display_author_name
+  author_display = message.display_author_name
+  company_display = message.display_company_name
+  primary_label = if message.user_id.present? && author_display.present? && company_display.present? && author_display != company_display
+                    "#{author_display} · #{company_display}"
+                  else
+                    company_display.presence || author_display
+                  end
+  avatar_source = message.user_id.present? ? author_display : (company_display.presence || author_display)
+  avatar_words = avatar_source.to_s.scan(/[[:alnum:]]+/)
+  avatar_initials = if avatar_words.size >= 2
+                      "#{avatar_words[0][0]}#{avatar_words[1][0]}".upcase
+                    elsif avatar_words.size == 1
+                      avatar_words[0][0, 2].upcase
+                    else
+                      "?"
+                    end
   author_key = "#{is_own ? 'own' : 'other'}:#{message.user_id || primary_label}"
   is_group_first = local_assigns.key?(:group_first) ? local_assigns[:group_first] : true
   is_group_last = local_assigns.key?(:group_last) ? local_assigns[:group_last] : true
@@ -18,7 +33,7 @@
          data-author-key="<%= author_key %>">
   <% unless is_own %>
     <div class="invoice-message-avatar-slot" aria-hidden="true">
-      <div class="invoice-message-avatar"><%= message.author_initials %></div>
+      <div class="invoice-message-avatar"><%= avatar_initials %></div>
     </div>
   <% end %>
 

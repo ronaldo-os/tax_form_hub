@@ -53,7 +53,7 @@ class InvoiceMessagesController < ApplicationController
     if @message.save
       total_count = @invoice.conversation_messages.count
       NotificationService.notify_invoice_message(@invoice, @message, current_user)
-      broadcast_to_counterpart(@message, total_count)
+      broadcast_to_participants(@message, total_count)
 
       respond_to do |format|
         format.json do
@@ -137,11 +137,11 @@ class InvoiceMessagesController < ApplicationController
   end
 
   def set_invoice
-    @invoice = current_user.invoices
-      .includes(:recipient_company, :sale_from)
-      .find_by(id: params[:invoice_id])
-
-    return if @invoice
+    candidate = Invoice.includes(:recipient_company, :sale_from, :user).find_by(id: params[:invoice_id])
+    if candidate&.conversation_accessible_by?(current_user)
+      @invoice = candidate
+      return
+    end
 
     respond_to do |format|
       format.json do
@@ -179,11 +179,10 @@ class InvoiceMessagesController < ApplicationController
   end
 
   def resolve_author_company
-    if @invoice.purchase?
-      @invoice.recipient_company || current_user.company || current_user.companies.active.first
-    else
-      @invoice.sale_from || current_user.company || current_user.companies.active.first
-    end
+    @invoice.conversation_company_for(current_user) ||
+      (@invoice.purchase? ? @invoice.recipient_company : @invoice.sale_from) ||
+      current_user.company ||
+      current_user.companies.active.first
   end
 
   def message_params
@@ -238,25 +237,28 @@ class InvoiceMessagesController < ApplicationController
     end
   end
 
-  def broadcast_to_counterpart(message, total_count)
-    counterpart = @invoice.counterpart_invoice
-    return unless counterpart&.user.present?
+  def broadcast_to_participants(message, total_count)
+    @invoice.conversation_notification_recipients(excluding_user: current_user).each do |entry|
+      recipient_user = entry[:user]
+      target_invoice = entry[:invoice]
+      next unless recipient_user.present? && target_invoice.present?
 
-    Turbo::StreamsChannel.broadcast_remove_to(
-      counterpart, :conversation, counterpart.user,
-      target: "invoice_conversation_empty"
-    )
-    Turbo::StreamsChannel.broadcast_append_to(
-      counterpart, :conversation, counterpart.user,
-      target: "invoice_messages_list",
-      partial: "invoices/partials/conversation_message",
-      locals: { message: message, viewer: counterpart.user, invoice: counterpart }
-    )
-    Turbo::StreamsChannel.broadcast_update_to(
-      counterpart, :conversation, counterpart.user,
-      target: "invoice_conversation_count",
-      html: total_count.to_s
-    )
+      Turbo::StreamsChannel.broadcast_remove_to(
+        target_invoice, :conversation, recipient_user,
+        target: "invoice_conversation_empty"
+      )
+      Turbo::StreamsChannel.broadcast_append_to(
+        target_invoice, :conversation, recipient_user,
+        target: "invoice_messages_list",
+        partial: "invoices/partials/conversation_message",
+        locals: { message: message, viewer: recipient_user, invoice: target_invoice }
+      )
+      Turbo::StreamsChannel.broadcast_update_to(
+        target_invoice, :conversation, recipient_user,
+        target: "invoice_conversation_count",
+        html: total_count.to_s
+      )
+    end
   rescue StandardError => e
     Rails.logger.warn("[InvoiceMessagesController] Live broadcast skipped: #{e.class}")
   end

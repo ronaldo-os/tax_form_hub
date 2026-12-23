@@ -108,8 +108,13 @@ class InvoicesController < ApplicationController
       .find_by(id: params[:id])
 
     unless @invoice
-      other_invoice = Invoice.find_by(id: params[:id])
-      if other_invoice
+      other_invoice = Invoice
+        .includes(:recipient_company, :sale_from, :ship_from_location, :remit_to_location, :tax_representative_location)
+        .find_by(id: params[:id])
+
+      if other_invoice&.conversation_participant?(current_user)
+        @invoice = other_invoice
+      elsif other_invoice
         target_type = (other_invoice.invoice_type == "sale" ? "purchase" : "sale")
         counterpart = current_user.invoices.find_by(
           invoice_number: other_invoice.invoice_number,
@@ -122,12 +127,15 @@ class InvoicesController < ApplicationController
         end
       end
 
-      redirect_to invoices_path, alert: "Invoice not found or access denied."
-      return
+      unless @invoice
+        redirect_to invoices_path, alert: "Invoice not found or access denied."
+        return
+      end
     end
 
+    @is_invoice_owner = (@invoice.user_id == current_user.id)
     @recipient_company = @invoice.recipient_company
-    @sender_company = @invoice.sale_from || @invoice.user.company
+    @sender_company = @invoice.sale_from || @invoice.user&.company
     @recipient_companies = current_user.connected_companies
     @locations_by_type = current_user.locations.group_by(&:location_type)
 
@@ -135,11 +143,13 @@ class InvoicesController < ApplicationController
     @remit_to_location_id = @invoice.remit_to_location
     @tax_representative_location_id = @invoice.tax_representative_location
     @invoice_messages = @invoice.conversation_messages
+    @conversation_participants = @invoice.conversation_participant_entries
+    @conversation_addable_colleagues = @invoice.conversation_addable_colleagues_for(current_user)
 
     if params[:open_conversation].to_s == "true"
       marked = current_user.notifications
                            .unread
-                           .where(action: "invoice_message", notifiable_type: "Invoice", notifiable_id: @invoice.id)
+                           .where(action: %w[invoice_message invoice_conversation_participant_added], notifiable_type: "Invoice", notifiable_id: @invoice.id)
                            .update_all(read_at: Time.current, updated_at: Time.current)
       current_user.reset_unread_notifications_count! if marked.positive?
     end
@@ -161,8 +171,12 @@ class InvoicesController < ApplicationController
       .find_by(id: params[:id])
 
     unless @invoice
-      other_invoice = Invoice.find_by(id: params[:id])
-      if other_invoice
+      other_invoice = Invoice
+        .includes(:recipient_company, :sale_from, :ship_from_location, :remit_to_location, :tax_representative_location)
+        .find_by(id: params[:id])
+      if other_invoice&.conversation_participant?(current_user)
+        @invoice = other_invoice
+      elsif other_invoice
         target_type = (other_invoice.invoice_type == "sale" ? "purchase" : "sale")
         @invoice = current_user.invoices
           .includes(:recipient_company, :sale_from, :ship_from_location, :remit_to_location, :tax_representative_location)

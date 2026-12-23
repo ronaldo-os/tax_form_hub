@@ -71,12 +71,35 @@ class InvoiceConversationInbox
   def load_all_threads
     return [] unless @user
 
-    user_invoices = @user.invoices
-                         .includes(
-                           recipient_company: { profile_image_attachment: :blob },
-                           sale_from: { profile_image_attachment: :blob }
-                         )
-                         .to_a
+    owned_invoices = @user.invoices
+                          .includes(
+                            :user,
+                            recipient_company: { profile_image_attachment: :blob },
+                            sale_from: { profile_image_attachment: :blob }
+                          )
+                          .to_a
+
+    active_participant_invoice_ids = InvoiceConversationParticipant
+      .where(user_id: @user.id)
+      .includes(:company)
+      .select(&:active_company_member?)
+      .map(&:invoice_id)
+      .uniq
+
+    extra_invoice_ids = active_participant_invoice_ids - owned_invoices.map(&:id)
+    participated_invoices = if extra_invoice_ids.any?
+                              Invoice.where(id: extra_invoice_ids)
+                                     .includes(
+                                       :user,
+                                       recipient_company: { profile_image_attachment: :blob },
+                                       sale_from: { profile_image_attachment: :blob }
+                                     )
+                                     .to_a
+                            else
+                              []
+                            end
+
+    user_invoices = owned_invoices + participated_invoices
     return [] if user_invoices.empty?
 
     counterpart_ids_by_invoice_id = resolve_counterpart_ids(user_invoices)
@@ -134,8 +157,16 @@ class InvoiceConversationInbox
     # 1. Batch-resolve purchase counterparts for user's sale invoices
     sale_invs = user_invoices.select { |i| i.sale? && i.invoice_number.present? && i.recipient_company_id.present? }
     if sale_invs.any?
-      owned_company_ids = [ @user.company_id, *Company.where(user_id: @user.id).pluck(:id) ].compact.uniq
-      sender_cids = (owned_company_ids + sale_invs.map(&:sale_from_id)).compact.uniq
+      sale_owner_ids = sale_invs.map(&:user_id).compact.uniq
+      owned_companies_by_owner = Company.where(user_id: sale_owner_ids).pluck(:user_id, :id).each_with_object({}) do |(uid, cid), acc|
+        (acc[uid] ||= []) << cid
+      end
+      sender_cids = (
+        [ @user.company_id ] +
+        owned_companies_by_owner.values.flatten +
+        sale_invs.map(&:sale_from_id) +
+        sale_invs.map { |s| s.user&.company_id }
+      ).compact.uniq
 
       if sender_cids.any?
         candidate_purchases = Invoice.where(
@@ -152,7 +183,10 @@ class InvoiceConversationInbox
         end
 
         sale_invs.each do |sale|
-          allowed_sfids = ([ sale.sale_from_id ] + owned_company_ids).compact.uniq
+          allowed_sfids = (
+            [ sale.sale_from_id, sale.user&.company_id ] +
+            (owned_companies_by_owner[sale.user_id] || [])
+          ).compact.uniq
           matches = by_key[[ sale.invoice_category, sale.invoice_number, sale.recipient_company_id ]] || []
           match = matches.find { |p| p.id != sale.id && allowed_sfids.include?(p.sale_from_id) }
           mapping[sale.id] = match.id if match

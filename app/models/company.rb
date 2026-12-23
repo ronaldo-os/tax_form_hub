@@ -310,6 +310,7 @@ class Company < ApplicationRecord
       profile_image.purge if profile_image.attached?
 
       User.where(company_id: id).update_all(company_id: nil)
+      InvoiceConversationParticipant.where(company_id: id).delete_all
       CompanyAnnouncement.where(company_id: id).delete_all
       CompanyInvitation.where(company_id: id).delete_all
       CompanyMembership.where(company_id: id).delete_all

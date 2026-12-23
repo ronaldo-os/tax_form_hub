@@ -9,6 +9,28 @@
               end
   resource_title = invoice.standard? ? "Invoice ##{invoice.invoice_number}" : "#{invoice.invoice_category.humanize} ##{invoice.invoice_number}"
   activities_url = activities_path(trackable_type: "Invoice", trackable_id: invoice.id)
+  participants_url = invoice_participants_path(invoice)
+  participant_entries = local_assigns[:participants].nil? ? invoice.conversation_participant_entries : Array(local_assigns[:participants])
+  addable_colleagues = local_assigns[:addable_colleagues].nil? ? invoice.conversation_addable_colleagues_for(current_user) : Array(local_assigns[:addable_colleagues])
+  viewer_side = invoice.conversation_side_for(current_user)
+  viewer_company = invoice.conversation_company_for_side(viewer_side)
+  viewer_company_name = viewer_company&.name.presence || "Your Company"
+  can_manage_viewer_team = viewer_company.present? && viewer_company.can_manage_members?(current_user)
+  own_side_entries = participant_entries.select { |entry| entry[:side] == viewer_side }
+  other_side_entries = participant_entries.reject { |entry| entry[:side] == viewer_side }
+  participant_records_by_id = InvoiceConversationParticipant
+    .where(id: participant_entries.filter_map { |entry| entry[:participant_id] })
+    .index_by(&:id)
+  initials_helper = lambda do |name|
+    words = name.to_s.scan(/[[:alnum:]]+/)
+    if words.size >= 2
+      "#{words[0][0]}#{words[1][0]}".upcase
+    elsif words.size == 1
+      words[0][0, 2].upcase
+    else
+      "U"
+    end
+  end
   counterparty_company = invoice.conversation_counterparty_company
   counterparty_name = counterparty_company&.name.presence || (invoice.purchase? ? "Sender" : "Recipient")
   counterparty_words = counterparty_name.to_s.scan(/[[:alnum:]]+/)
@@ -47,6 +69,10 @@
        aria-labelledby="invoice_conversation_heading"
        data-invoice-id="<%= invoice.id %>"
        data-activities-url="<%= activities_url %>"
+       data-participants-url="<%= participants_url %>"
+       data-viewer-company-name="<%= viewer_company_name %>"
+       data-can-manage-team="<%= can_manage_viewer_team ? 'true' : 'false' %>"
+       data-manage-team-url="<%= viewer_company.present? ? companies_path(id: viewer_company.slug, anchor: 'company-team-section') : companies_path %>"
        data-resource-title="<%= resource_title %>"
        tabindex="-1">
   <div class="invoice-conversation-header">
@@ -66,6 +92,24 @@
     <div class="d-flex align-items-center gap-1">
       <span id="invoice_conversation_count" class="visually-hidden"><%= messages.size %></span>
       <button type="button"
+              id="invoice_participants_toggle_btn"
+              class="invoice-participants-trigger-btn"
+              aria-expanded="false"
+              aria-controls="invoice_participants_popover"
+              aria-haspopup="true"
+              title="Conversation Participants">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/>
+          <circle cx="9" cy="7" r="4"/>
+          <path d="M22 21v-2a4 4 0 0 0-3-3.87"/>
+          <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
+        </svg>
+        <span id="invoice_participants_count" class="tabular-nums"><%= participant_entries.size %></span>
+        <svg class="invoice-participants-chevron" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <polyline points="6 9 12 15 18 9"/>
+        </svg>
+      </button>
+      <button type="button"
               id="close_invoice_conversation_btn"
               class="invoice-conversation-close-btn"
               aria-label="Close Conversation"
@@ -79,6 +123,133 @@
         </svg>
       </button>
     </div>
+  </div>
+
+  <!-- Participants Dropdown Popover -->
+  <div id="invoice_participants_popover"
+       class="invoice-participants-popover"
+       role="region"
+       aria-label="Conversation Participants"
+       hidden>
+    <div class="invoice-participants-popover-head">
+      <div class="d-flex align-items-center gap-2">
+        <span class="invoice-participants-popover-title">Participants</span>
+        <span id="invoice_participants_popover_count" class="invoice-participants-popover-badge tabular-nums">
+          <%= participant_entries.size %> <%= participant_entries.size == 1 ? "person" : "people" %>
+        </span>
+      </div>
+      <button type="button"
+              id="close_invoice_participants_btn"
+              class="invoice-participants-close-btn"
+              aria-label="Close Participants">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+      </button>
+    </div>
+
+    <div id="invoice_participants_feedback" class="invoice-participants-feedback d-none" role="status" aria-live="polite"></div>
+
+    <div id="invoice_participants_list" class="invoice-participants-list">
+      <% if own_side_entries.any? %>
+        <div class="invoice-participants-group" data-participant-group="own">
+          <div class="invoice-participants-group-label"><%= viewer_company_name %> (Your Company)</div>
+          <% own_side_entries.each do |entry| %>
+            <%
+              p_user = entry[:user]
+              p_rec = entry[:participant_id] ? participant_records_by_id[entry[:participant_id]] : nil
+              can_remove = p_rec.present? && invoice.can_remove_conversation_participant?(current_user, p_rec)
+              is_self = current_user.present? && p_user.id == current_user.id
+            %>
+            <div class="invoice-participant-row" data-user-id="<%= p_user.id %>">
+              <div class="invoice-participant-identity">
+                <div class="invoice-participant-avatar" aria-hidden="true"><%= initials_helper.call(p_user.display_name) %></div>
+                <div class="invoice-participant-meta">
+                  <div class="invoice-participant-name-line">
+                    <span class="invoice-participant-name"><%= p_user.display_name %></span>
+                    <% if is_self %>
+                      <span class="invoice-participant-tag">You</span>
+                    <% end %>
+                    <% if entry[:is_primary] %>
+                      <span class="invoice-participant-role is-primary">Primary</span>
+                    <% elsif entry[:company_role].present? %>
+                      <span class="invoice-participant-role"><%= CompanyMembership.role_label_for(entry[:company_role]) %></span>
+                    <% end %>
+                  </div>
+                  <div class="invoice-participant-subtext"><%= p_user.email %></div>
+                </div>
+              </div>
+              <% if can_remove %>
+                <button type="button"
+                        class="invoice-participant-remove-btn"
+                        data-remove-url="<%= invoice_participant_path(invoice, p_rec) %>"
+                        data-user-name="<%= p_user.display_name %>">
+                  <%= is_self ? "Leave" : "Remove" %>
+                </button>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+
+      <% if other_side_entries.any? %>
+        <div class="invoice-participants-group" data-participant-group="counterparty">
+          <div class="invoice-participants-group-label"><%= counterparty_name %></div>
+          <% other_side_entries.each do |entry| %>
+            <% p_user = entry[:user] %>
+            <div class="invoice-participant-row" data-user-id="<%= p_user.id %>">
+              <div class="invoice-participant-identity">
+                <div class="invoice-participant-avatar" aria-hidden="true"><%= initials_helper.call(p_user.display_name) %></div>
+                <div class="invoice-participant-meta">
+                  <div class="invoice-participant-name-line">
+                    <span class="invoice-participant-name"><%= p_user.display_name %></span>
+                    <% if entry[:is_primary] %>
+                      <span class="invoice-participant-role is-primary">Primary</span>
+                    <% elsif entry[:company_role].present? %>
+                      <span class="invoice-participant-role"><%= CompanyMembership.role_label_for(entry[:company_role]) %></span>
+                    <% end %>
+                  </div>
+                  <div class="invoice-participant-subtext"><%= entry[:company]&.name.presence || counterparty_name %></div>
+                </div>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+
+    <% if locked_reason.blank? && viewer_company.present? && !viewer_company.tombstoned? %>
+      <div class="invoice-participants-add-section" id="invoice_participants_add_section">
+        <%= form_with url: participants_url,
+                      scope: :invoice_conversation_participant,
+                      method: :post,
+                      local: true,
+                      html: {
+                        id: "invoice_add_participant_form",
+                        class: addable_colleagues.empty? ? "d-none" : "",
+                        data: { turbo: false, ajax_managed: "true" }
+                      } do |pf| %>
+          <div class="invoice-participants-add-label-row">
+            <%= pf.label :user_id, "Add Team Member", class: "invoice-participants-add-label mb-0", for: "invoice_participant_user_id" %>
+            <span class="invoice-participants-add-company"><%= viewer_company_name %></span>
+          </div>
+          <div class="invoice-participants-add-row">
+            <%= pf.select :user_id,
+                  addable_colleagues.map { |m| ["#{m.user.display_name} (#{m.role_label})", m.user_id] },
+                  { prompt: "Select a team member" },
+                  { id: "invoice_participant_user_id", class: "form-select form-select-sm invoice-participants-select" } %>
+            <button type="submit" id="invoice_add_participant_btn" class="invoice-participants-add-btn">Add</button>
+          </div>
+        <% end %>
+
+        <div id="invoice_add_participant_empty" class="invoice-participants-add-empty<%= ' d-none' if addable_colleagues.any? %>">
+          <span>All members of <strong><%= viewer_company_name %></strong> are already in this conversation.</span>
+          <% if can_manage_viewer_team %>
+            <%= link_to "Manage team", companies_path(id: viewer_company.slug, anchor: "company-team-section"), class: "invoice-participants-manage-link" %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
   </div>
 
   <!-- Drawer Section Tabs: Messages | Activity -->

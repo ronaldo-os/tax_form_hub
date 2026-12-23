@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_18_061236) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_23_061000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -176,6 +176,23 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_18_061236) do
     t.index ["invoice_id"], name: "index_credit_notes_on_invoice_id"
     t.index ["user_id", "created_at"], name: "index_credit_notes_on_user_and_created_at"
     t.index ["user_id"], name: "index_credit_notes_on_user_id"
+  end
+
+  create_table "invoice_conversation_participants", force: :cascade do |t|
+    t.bigint "invoice_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "company_id"
+    t.bigint "added_by_id"
+    t.string "side", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["added_by_id"], name: "index_invoice_conversation_participants_on_added_by_id"
+    t.index ["company_id"], name: "index_invoice_conversation_participants_on_company_id"
+    t.index ["invoice_id", "side"], name: "idx_inv_conv_participants_invoice_side"
+    t.index ["invoice_id", "user_id"], name: "idx_inv_conv_participants_unique_invoice_user", unique: true
+    t.index ["invoice_id"], name: "index_invoice_conversation_participants_on_invoice_id"
+    t.index ["user_id", "invoice_id"], name: "idx_inv_conv_participants_user_invoice"
+    t.index ["user_id"], name: "index_invoice_conversation_participants_on_user_id"
   end
 
   create_table "invoice_messages", force: :cascade do |t|
@@ -442,6 +459,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_18_061236) do
   add_foreign_key "credit_notes", "invoices"
   add_foreign_key "credit_notes", "users"
   add_foreign_key "credit_notes", "users", column: "created_by_user_id"
+  add_foreign_key "invoice_conversation_participants", "companies", on_delete: :nullify
+  add_foreign_key "invoice_conversation_participants", "invoices", on_delete: :cascade
+  add_foreign_key "invoice_conversation_participants", "users", column: "added_by_id", on_delete: :nullify
+  add_foreign_key "invoice_conversation_participants", "users", on_delete: :cascade
   add_foreign_key "invoice_messages", "invoices", on_delete: :cascade
   add_foreign_key "invoice_messages", "users", on_delete: :nullify
   add_foreign_key "invoices", "invoices", column: "credit_note_original_invoice_id"
