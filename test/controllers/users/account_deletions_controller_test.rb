@@ -417,39 +417,65 @@ class Users::AccountDeletionsControllerTest < ActionDispatch::IntegrationTest
     assert Subscription.exists?(counterparty_subscription.id)
     assert TaxSubmission.exists?(counterparty_tax_submission.id)
 
-    # Counterparty incoming tax submission & its backing invoice/payment survive anonymized
+    # Counterparty incoming tax submission & its backing invoice/payment survive with original details intact
     assert TaxSubmission.exists?(incoming_partner_tax_submission.id)
-    assert_equal Users::AccountDeletionService::ANONYMIZED_EMAIL, incoming_partner_tax_submission.reload.email
+    assert_equal @user.email, incoming_partner_tax_submission.reload.email
     assert Invoice.exists?(own_shared_invoice.id)
     assert_nil own_shared_invoice.reload.user_id
-    assert_nil own_shared_invoice.recipient_note
+    assert_equal "Private buyer note", own_shared_invoice.recipient_note
     assert Payment.exists?(own_shared_payment.id)
     assert_nil own_shared_payment.reload.user_id
 
-    # Referenced company is tombstoned & anonymized in place (PII scrubbed, disconnected from networks)
+    # Referenced company is soft-deleted (inaccessible as a live profile, disconnected from networks)
+    # while preserving its original legal/business details on surviving invoices & tax filings
     assert Company.exists?(@company.id)
-    tombstoned = @company.reload
-    assert tombstoned.tombstoned?
-    assert tombstoned.anonymized?
-    assert_nil tombstoned.user_id
-    assert_equal "Deleted Company (ID ##{@company.id})", tombstoned.name
-    assert_nil tombstoned.email_address
-    assert_nil tombstoned.phone
-    assert_nil tombstoned.address
-    assert_nil tombstoned.tax_id_number
-    assert_equal "Deleted Company (ID ##{@company.id})", counterparty_tax_submission.reload.company_name
+    deactivated = @company.reload
+    assert deactivated.tombstoned?
+    assert_not deactivated.anonymized?
+    assert_not_nil deactivated.deleted_at
+    assert_nil deactivated.user_id
+    assert_equal @company.name, deactivated.name
+    assert_equal "billing@deletetestcorp.example", deactivated.email_address
+    assert_equal "09171234567", deactivated.phone
+    assert_equal "123 Private St, Makati", deactivated.address
+    assert_equal "123-456-789-000", deactivated.tax_id_number
+    assert_equal deactivated.name, counterparty_tax_submission.reload.company_name
     assert_equal 0, Network.where(company_id: @company.id).count
 
-    # Counterparty can still view their invoice and tax submissions cleanly, while tombstoned company is hidden from search/connect
+    # Counterparty can still view their invoice and tax submissions with the real company name,
+    # while navigating to the deleted company profile shows "This company no longer exists on Tax Form Hub"
     sign_in @other_user
     get invoice_path(counterparty_invoice)
     assert_response :success
-    assert_includes response.body, "Deleted Company (ID ##{@company.id})"
+    assert_includes response.body, deactivated.name
 
     get tax_submissions_home_path
     assert_response :success
 
-    get networks_path(query: "Deleted Company")
+    # Direct view / edit redirect / recommendation on deleted company are inaccessible and show unavailable page
+    get company_path(deactivated)
+    assert_response :gone
+    assert_select "#company_unavailable_card"
+    assert_includes response.body, "This company no longer exists on Tax Form Hub"
+    refute_includes response.body, "billing@deletetestcorp.example"
+    refute_includes response.body, "123-456-789-000"
+
+    get companies_path(id: deactivated.slug)
+    assert_redirected_to company_path(deactivated)
+    follow_redirect!
+    assert_response :gone
+    assert_select "#company_unavailable_card"
+
+    get edit_company_path(deactivated)
+    assert_redirected_to company_path(deactivated)
+
+    assert_no_difference("Recommendation.count") do
+      post company_recommendations_path(deactivated), params: { recommendation: { text: "Should not post" } }
+    end
+    assert_redirected_to company_path(deactivated)
+
+    # Deleted company is hidden from Networks search and cannot be re-connected
+    get networks_path(query: deactivated.name)
     assert_response :success
     refute_includes response.body, "company_id=#{@company.id}"
 
@@ -729,5 +755,157 @@ class Users::AccountDeletionsControllerTest < ActionDispatch::IntegrationTest
     assert_includes ok_json["notice"], "30 minutes"
     assert_includes flash[:notice], "30 minutes"
     assert @user.reload.account_deletion_pending?
+  end
+
+  test "does not show unsettled invoice warning when user archived or has no own open invoices even if counterparty copy is unarchived" do
+    inv_num = "ARCH-MIRROR-#{rand(1000..9999)}"
+
+    # User's own sale invoice is archived (user has 0 open invoices on /invoices)
+    own_sale = Invoice.create!(
+      user: @user,
+      sale_from: nil,
+      recipient_company: @other_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      status: "sent",
+      archived: true,
+      invoice_number: inv_num,
+      currency: "PHP",
+      total: { "grand_total" => "124.23", "subtotal" => "124.23" },
+      line_items_data: [{ "description" => "Service", "quantity" => "1", "price" => "124.23", "tax" => "0" }]
+    )
+
+    # Counterparty's mirrored purchase invoice is still unarchived and pending
+    counterparty_purchase = Invoice.create!(
+      user: @other_user,
+      sale_from: @company,
+      recipient_company: @other_company,
+      invoice_type: "purchase",
+      invoice_category: "standard",
+      status: "pending",
+      archived: false,
+      invoice_number: inv_num,
+      currency: "PHP",
+      total: { "grand_total" => "124.23", "subtotal" => "124.23" },
+      line_items_data: [{ "description" => "Service", "quantity" => "1", "price" => "124.23", "tax" => "0" }]
+    )
+
+    sign_in @user
+    obligations = @user.account_deletion_obligations
+    assert_equal 0, obligations.unsettled_invoices_count
+    assert_not obligations.blocking?
+    assert_equal 1, obligations.counterparty_invoices_count
+
+    get edit_profile_path
+    assert_response :success
+    assert_select "#account_deletion_obligations_blocker", count: 0
+    assert_select "#account_deletion_shared_records_notice", count: 1
+    assert_select "button#open_delete_account_modal_btn:not([disabled])"
+
+    # Counterparty (@other_user) who STILL has unarchived open purchase invoice IS blocked
+    sign_out @user
+    sign_in @other_user
+    assert_equal 1, @other_user.account_deletion_obligations.unsettled_invoices_count
+    assert @other_user.account_deletion_obligations.blocking?
+
+    # Once @other_user archives their purchase copy, their warning clears too
+    counterparty_purchase.update!(archived: true)
+    assert_equal 0, @other_user.account_deletion_obligations.unsettled_invoices_count
+    assert_not @other_user.account_deletion_obligations.blocking?
+    sign_out @other_user
+
+    # Deleting @user still preserves & anonymizes counterparty_purchase
+    sign_in @user
+    raw_token = @user.generate_account_deletion_token!
+    assert_difference("User.count", -1) do
+      delete confirm_profile_deletion_path, params: { token: raw_token, confirmation_text: "DELETE" }
+    end
+    assert_not Invoice.exists?(own_sale.id)
+    assert Invoice.exists?(counterparty_purchase.id)
+    assert @company.reload.tombstoned?
+  end
+
+  test "does not show unsettled invoice warning for credit notes, credit-noted invoices, quotes, drafts, or fully paid invoices" do
+    # 1. Standard invoice offset by a credit note (cannot be marked paid or archived)
+    credited_inv = Invoice.create!(
+      user: @user,
+      sale_from: @company,
+      recipient_company: @other_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      status: "sent",
+      archived: false,
+      invoice_number: "CN-OFFSET-#{rand(1000..9999)}",
+      currency: "PHP",
+      total: { "grand_total" => "1000.00", "subtotal" => "1000.00" },
+      line_items_data: [{ "description" => "Reversed item", "quantity" => "1", "price" => "1000.00", "tax" => "0" }]
+    )
+    Invoice.create!(
+      user: @user,
+      sale_from: @company,
+      recipient_company: @other_company,
+      invoice_type: "sale",
+      invoice_category: "credit_note",
+      credit_note_original_invoice_id: credited_inv.id,
+      status: "sent",
+      archived: false,
+      invoice_number: "CN-#{credited_inv.invoice_number}",
+      currency: "PHP",
+      total: { "grand_total" => "1000.00", "subtotal" => "1000.00" },
+      line_items_data: [{ "description" => "Credit reversal", "quantity" => "1", "price" => "1000.00", "tax" => "0" }]
+    )
+
+    # 2. Open quote and draft standard invoice
+    Invoice.create!(
+      user: @user,
+      sale_from: @company,
+      recipient_company: @other_company,
+      invoice_type: "sale",
+      invoice_category: "quote",
+      status: "sent",
+      archived: false,
+      invoice_number: "Q-OPEN-#{rand(1000..9999)}",
+      currency: "PHP",
+      line_items_data: [{ "description" => "Quote item", "quantity" => "1", "price" => "500.00", "tax" => "0" }]
+    )
+    Invoice.create!(
+      user: @user,
+      sale_from: @company,
+      recipient_company: @other_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      status: "draft",
+      archived: false,
+      invoice_number: "DRAFT-OPEN-#{rand(1000..9999)}",
+      currency: "PHP",
+      line_items_data: [{ "description" => "Draft item", "quantity" => "1", "price" => "500.00", "tax" => "0" }]
+    )
+
+    # 3. Standard invoice with full payments recorded even if status stayed partially_paid
+    fully_covered_inv = Invoice.create!(
+      user: @user,
+      sale_from: @company,
+      recipient_company: @other_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      status: "partially_paid",
+      archived: false,
+      invoice_number: "COVERED-#{rand(1000..9999)}",
+      currency: "PHP",
+      total: { "grand_total" => "750.00", "subtotal" => "750.00" },
+      line_items_data: [{ "description" => "Settled by payments", "quantity" => "1", "price" => "750.00", "tax" => "0" }]
+    )
+    Payment.create!(
+      invoice: fully_covered_inv,
+      user: @user,
+      amount: 750.00,
+      payment_method: "Bank Transfer",
+      reference_number: "REF-FULL-750",
+      payment_date: Date.current
+    )
+
+    obligations = @user.account_deletion_obligations
+    assert_equal 0, obligations.unsettled_invoices_count
+    assert_not obligations.blocking?
   end
 end

@@ -16,7 +16,7 @@ class Company < ApplicationRecord
   after_create :ensure_owner_membership
 
   scope :active, -> { where(anonymized: false, deleted_at: nil) }
-  scope :tombstoned, -> { where(anonymized: true) }
+  scope :tombstoned, -> { where("anonymized = TRUE OR deleted_at IS NOT NULL") }
 
   INDUSTRIES = [
     [ "Select Industry", "", { disabled: true, selected: true } ],
@@ -303,12 +303,13 @@ class Company < ApplicationRecord
     "Deleted Company (ID ##{id})"
   end
 
-  # Anonymizes all PII/company profile data in place while keeping the primary key
-  # intact so historical counterparty invoices, subscriptions, and tax submissions remain valid.
-  def tombstone_and_anonymize!
+  # Deactivates the company account while preserving its real legal/business details
+  # in place so surviving counterparty invoices, payments, subscriptions, and tax
+  # submissions remain intact for accounting and statutory compliance. The company
+  # profile itself becomes inaccessible (showing an unavailable page) and hidden
+  # from search, networks, and new connections.
+  def deactivate_for_account_deletion!
     ActiveRecord::Base.transaction do
-      profile_image.purge if profile_image.attached?
-
       User.where(company_id: id).update_all(company_id: nil)
       InvoiceConversationParticipant.where(company_id: id).delete_all
       CompanyAnnouncement.where(company_id: id).delete_all
@@ -321,29 +322,11 @@ class Company < ApplicationRecord
 
       update_columns(
         user_id: nil,
-        anonymized: true,
+        anonymized: false,
         deleted_at: Time.current,
-        name: tombstone_label,
-        slug: "deleted-company-#{id}-#{SecureRandom.hex(4)}",
-        website: nil,
-        industry: nil,
-        ownership: nil,
-        address: nil,
-        phone: nil,
-        description: nil,
-        size: nil,
-        share_capital: nil,
-        registration_address: nil,
-        email_address: nil,
-        company_id_type: nil,
-        tax_id_type: nil,
-        gln: nil,
-        company_id_number: nil,
-        tax_id_number: nil,
-        internal_identifier: nil,
-        country: nil,
         updated_at: Time.current
       )
     end
   end
+  alias_method :tombstone_and_anonymize!, :deactivate_for_account_deletion!
 end

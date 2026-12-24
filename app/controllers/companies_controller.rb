@@ -31,6 +31,10 @@ class CompaniesController < ApplicationController
 
     if params[:id].present?
       target_company = Company.find_by(slug: params[:id])
+      if target_company&.tombstoned?
+        redirect_to company_path(target_company), status: :see_other
+        return
+      end
       if target_company && !target_company.member?(current_user)
         redirect_to (current_user.connected_companies.include?(target_company) ? company_path(target_company) : companies_path),
                     alert: "Not authorized. You do not have permission to edit this company profile."
@@ -55,8 +59,8 @@ class CompaniesController < ApplicationController
   end
 
   def show
-    if @company.tombstoned?
-      redirect_to networks_path, alert: "This company account has been deleted."
+    if @company.nil? || @company.tombstoned?
+      render :unavailable, status: :gone
       return
     end
 
@@ -66,6 +70,11 @@ class CompaniesController < ApplicationController
 
   def edit
     target_company = Company.find_by(slug: params[:id]) || Company.find_by(id: params[:id])
+    if target_company&.tombstoned?
+      redirect_to company_path(target_company), status: :see_other
+      return
+    end
+
     if target_company && target_company.can_edit_profile?(current_user)
       redirect_to companies_path(id: target_company.slug)
     else
@@ -101,6 +110,10 @@ class CompaniesController < ApplicationController
   end
 
   def update
+    if @company.tombstoned?
+      return redirect_to company_path(@company), status: :see_other
+    end
+
     unless @company.can_edit_profile?(current_user)
       fallback = if current_user.connected_companies.include?(@company)
                    company_path(@company)
@@ -179,6 +192,8 @@ class CompaniesController < ApplicationController
   end
 
   def authorize_show
+    return if @company.nil? || @company.tombstoned?
+
     unless @company.member?(current_user) || current_user.connected_companies.include?(@company)
       redirect_to networks_path, alert: "Access denied. You can only view companies in your network."
       nil
@@ -186,8 +201,11 @@ class CompaniesController < ApplicationController
   end
 
   def set_company
-    @company = Company.find_by(slug: params[:id])
+    @company = Company.find_by(slug: params[:id]) ||
+               (params[:id].to_s.match?(/\A\d+\z/) ? Company.find_by(id: params[:id]) : nil)
     unless @company
+      return if action_name == "show"
+
       redirect_to networks_path, alert: "Company not found."
       nil
     end

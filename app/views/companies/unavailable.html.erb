@@ -1,0 +1,44 @@
+<%
+  add_breadcrumb "Networks", networks_path
+  add_breadcrumb "Company Unavailable"
+%>
+<% content_for :page_title, "Company Unavailable" %>
+<% content_for :stylesheets do %>
+  <%= stylesheet_link_tag "company", media: "all" %>
+<% end %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
+
+<div class="companies-page co-unavailable-page container-fluid px-3 px-md-4 py-5">
+  <div class="co-unavailable-card" id="company_unavailable_card" role="status">
+    <div class="co-unavailable-icon" aria-hidden="true">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round">
+        <rect width="16" height="20" x="4" y="2" rx="2" ry="2"/>
+        <path d="M9 22v-4h6v4"/>
+        <path d="M8 6h.01"/>
+        <path d="M16 6h.01"/>
+        <path d="M12 6h.01"/>
+        <path d="M12 10h.01"/>
+        <path d="M16 10h.01"/>
+        <path d="M8 10h.01"/>
+        <line x1="2" y1="2" x2="22" y2="22"/>
+      </svg>
+    </div>
+
+    <div class="co-unavailable-eyebrow">Company Profile Unavailable</div>
+    <h1 class="co-unavailable-title">This company no longer exists on Tax Form Hub</h1>
+    <p class="co-unavailable-desc">
+      The account associated with this company has been permanently deleted. Any historical invoices, payments, or tax records remain preserved in your account, but this company profile is no longer accessible.
+    </p>
+
+    <div class="co-unavailable-actions">
+      <%= link_to dashboard_path, class: "co-btn-secondary" do %>
+        <span>Back to Dashboard</span>
+      <% end %>
+      <%= link_to networks_path, class: "co-btn-primary" do %>
+        <span>Go to Networks</span>
+      <% end %>
+    </div>
+  </div>
+</div>

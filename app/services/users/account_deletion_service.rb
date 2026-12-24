@@ -8,7 +8,7 @@ module Users
     ANONYMIZED_USER_NAME = "Deleted User"
 
     OPEN_INVOICE_STATUSES = %w[sent pending approved partially_paid].freeze
-    FINANCIAL_INVOICE_CATEGORIES = %w[standard credit_note].freeze
+    SETTLEABLE_INVOICE_CATEGORIES = %w[standard].freeze
 
     class ActiveObligationsError < StandardError
       attr_reader :obligations
@@ -72,7 +72,7 @@ module Users
         if active_subscriptions_count.to_i.positive?
           items << ObligationItem.new(
             key: :active_subscriptions,
-            label: "Active subscriptions",
+            label: active_subscriptions_count.to_i == 1 ? "Active subscription" : "Active subscriptions",
             count: active_subscriptions_count.to_i,
             description: "Cancel or complete active recurring billing contracts before closing your account.",
             action_label: "Manage subscriptions",
@@ -83,7 +83,7 @@ module Users
         if unsettled_invoices_count.to_i.positive?
           items << ObligationItem.new(
             key: :unsettled_invoices,
-            label: "Unsettled invoices",
+            label: unsettled_invoices_count.to_i == 1 ? "Unsettled invoice" : "Unsettled invoices",
             count: unsettled_invoices_count.to_i,
             description: "Settle, mark paid, reject, or archive open sent/approved/partially paid invoices.",
             action_label: "Review invoices",
@@ -94,7 +94,7 @@ module Users
         if pending_tax_submissions_count.to_i.positive?
           items << ObligationItem.new(
             key: :pending_tax_submissions,
-            label: "Pending tax submissions",
+            label: pending_tax_submissions_count.to_i == 1 ? "Pending tax submission" : "Pending tax submissions",
             count: pending_tax_submissions_count.to_i,
             description: "Process or archive pending tax document submissions before closing your account.",
             action_label: "Review tax submissions",
@@ -192,7 +192,8 @@ module Users
         retained_own_invoice_ids = find_retained_own_invoice_ids(own_invoice_ids, owned_company_ids)
         deletable_own_invoice_ids = own_invoice_ids - retained_own_invoice_ids
 
-        # 1. Preserve & anonymize user's own invoices that back counterparty tax submissions or references
+        # 1. Preserve user's own invoices that back counterparty tax submissions or references,
+        # keeping historical invoice/delivery details intact while detaching deleted user/location FKs.
         if retained_own_invoice_ids.any?
           Invoice.where(id: retained_own_invoice_ids).update_all(
             user_id: nil,
@@ -200,28 +201,6 @@ module Users
             ship_from_location_id: nil,
             remit_to_location_id: nil,
             tax_representative_location_id: nil,
-            recipient_note: nil,
-            message: nil,
-            footer_notes: nil,
-            delivery_details_company_name: nil,
-            delivery_details_tax_id: nil,
-            delivery_details_tax_number: nil,
-            delivery_details_street: nil,
-            delivery_details_number: nil,
-            delivery_details_postbox: nil,
-            delivery_details_zip_code: nil,
-            delivery_details_city: nil,
-            delivery_details_locality_name: nil,
-            delivery_details_country: nil,
-            delivery_details_gln: nil,
-            updated_at: Time.current
-          )
-
-          # Scrub deleted user's email from retained counterparty tax submissions
-          counterparty_ts_scope = TaxSubmission.where(invoice_id: retained_own_invoice_ids)
-          counterparty_ts_scope = counterparty_ts_scope.where.not(company_id: owned_company_ids) if owned_company_ids.any?
-          counterparty_ts_scope.where(email: @user.email).update_all(
-            email: ANONYMIZED_EMAIL,
             updated_at: Time.current
           )
 
@@ -244,25 +223,21 @@ module Users
         cleanup_legacy_credit_notes!(deletable_own_invoice_ids)
 
         # 3b. Invoice conversation messages: re-home messages from deletable invoices that have
-        # a surviving counterparty invoice so partner threads stay intact, delete purely private
-        # messages on deletable invoices without a counterpart, and anonymize deleted user's PII.
-        preserve_and_anonymize_invoice_messages!(deletable_own_invoice_ids, owned_company_ids)
+        # a surviving counterparty invoice so partner threads stay intact with original details,
+        # and delete purely private messages on deletable invoices without a counterpart.
+        preserve_invoice_messages!(deletable_own_invoice_ids, owned_company_ids)
 
-        # 4. Notifications & Activities (scrub PII, preserve counterparty audit timelines)
+        # 4. Notifications & Activities (detach deleted user FK, preserve historical audit details)
         Notification.where(actor_id: @user.id).update_all(actor_id: nil)
         Notification.where(recipient_id: @user.id).delete_all
 
-        Activity.where(user_id: @user.id).update_all(
-          user_id: nil,
-          user_name: ANONYMIZED_USER_NAME,
-          user_email: nil
-        )
+        Activity.where(user_id: @user.id).update_all(user_id: nil)
         if deletable_own_invoice_ids.any?
           Activity.where(trackable_type: "Invoice", trackable_id: deletable_own_invoice_ids).delete_all
         end
 
         # 5. Tax submissions: destroy ONLY purely self-owned submissions on deletable own invoices.
-        # NEVER destroy counterparty tax submissions or submissions filed to counterparty companies.
+        # NEVER destroy or overwrite counterparty tax submissions or submissions filed to counterparties.
         if deletable_own_invoice_ids.any?
           self_owned_submissions = TaxSubmission.where(invoice_id: deletable_own_invoice_ids)
           self_owned_submissions = if owned_company_ids.any?
@@ -271,13 +246,6 @@ module Users
                                      self_owned_submissions.none
                                    end
           self_owned_submissions.find_each(&:destroy!)
-        end
-
-        # Scrub deleted user's email on any surviving counterparty tax submissions
-        if @user.email.present?
-          surviving_email_ts = TaxSubmission.where(email: @user.email)
-          surviving_email_ts = surviving_email_ts.where.not(invoice_id: deletable_own_invoice_ids) if deletable_own_invoice_ids.any?
-          surviving_email_ts.update_all(email: ANONYMIZED_EMAIL, updated_at: Time.current)
         end
 
         # 6. Destroy ONLY deletable own invoices (never touch counterparty invoices!)
@@ -300,8 +268,9 @@ module Users
           Subscription.where(id: own_subscription_ids).delete_all
         end
 
-        # 8. Companies: tombstone & anonymize any owned company still referenced by surviving
-        # counterparty/retained invoices, subscriptions, or tax submissions; hard-delete unreferenced ones.
+        # 8. Companies: deactivate (soft-delete) any owned company still referenced by surviving
+        # counterparty/retained invoices, subscriptions, or tax submissions while keeping its
+        # real details intact for historical documents; hard-delete unreferenced ones.
         handle_owned_companies!(owned_company_ids)
 
         # 9. Remaining personal records
@@ -310,7 +279,6 @@ module Users
         CompanyAnnouncementRead.where(user_id: @user.id).delete_all
         CompanyAnnouncement.where(author_id: @user.id).update_all(
           author_id: nil,
-          author_name: ANONYMIZED_USER_NAME,
           updated_at: Time.current
         )
         CompanyMembership.where(user_id: @user.id).delete_all
@@ -376,31 +344,47 @@ module Users
       active_sub_records + unique_contract_keys.size
     end
 
-    def count_unsettled_invoices(owned_company_ids)
-      scope = Invoice.where(
+    def count_unsettled_invoices(_owned_company_ids)
+      # Only count open, unarchived standard invoices belonging to this user that they can
+      # actually view and resolve on /invoices. Counterparty mirrored copies (which the user
+      # cannot view, archive, or settle) are preserved & anonymized separately on deletion.
+      candidates = Invoice.where(
+        user_id: @user.id,
         status: OPEN_INVOICE_STATUSES,
-        invoice_category: FINANCIAL_INVOICE_CATEGORIES,
+        invoice_category: SETTLEABLE_INVOICE_CATEGORIES,
         archived: [false, nil]
-      )
-      scope = if owned_company_ids.any?
-                scope.where(
-                  "user_id = :uid OR recipient_company_id IN (:cids) OR sale_from_id IN (:cids)",
-                  uid: @user.id,
-                  cids: owned_company_ids
-                )
-              else
-                scope.where(user_id: @user.id)
-              end
+      ).select(:id, :invoice_number, :invoice_type, :sale_from_id, :recipient_company_id, :total).to_a
 
-      # Deduplicate mirrored sale/purchase pairs by (invoice_number, sale_from_id, recipient_company_id)
-      rows = scope.pluck(:id, :invoice_number, :sale_from_id, :recipient_company_id)
-      rows.map do |inv_id, inv_num, sale_from_id, recipient_id|
-        if inv_num.present? && (sale_from_id.present? || recipient_id.present?)
-          [inv_num, sale_from_id, recipient_id]
-        else
-          [:single, inv_id]
-        end
-      end.uniq.size
+      return 0 if candidates.empty?
+
+      # Exclude standard invoices offset by an associated credit note (app forbids settling/archiving them)
+      credit_note_rows = Invoice.where(
+        user_id: @user.id,
+        invoice_category: "credit_note"
+      ).pluck(:credit_note_original_invoice_id, :invoice_number, :invoice_type, :sale_from_id)
+
+      credited_original_ids = {}
+      credited_tuples = {}
+      credit_note_rows.each do |orig_id, inv_num, inv_type, sf_id|
+        credited_original_ids[orig_id] = true if orig_id.present?
+        credited_tuples[[inv_num, inv_type, sf_id]] = true if inv_num.present?
+      end
+
+      candidates.reject! do |inv|
+        credited_original_ids[inv.id] ||
+          (inv.invoice_number.present? && credited_tuples[[inv.invoice_number, inv.invoice_type, inv.sale_from_id]])
+      end
+
+      return 0 if candidates.empty?
+
+      # Exclude invoices whose recorded payments already cover 100% of a positive grand_total
+      paid_by_invoice_id = Payment.where(invoice_id: candidates.map(&:id)).group(:invoice_id).sum(:amount)
+      candidates.reject! do |inv|
+        gt = inv.grand_total.to_f
+        gt.positive? && paid_by_invoice_id[inv.id].to_f >= gt
+      end
+
+      candidates.size
     end
 
     def count_pending_tax_submissions(owned_company_ids)
@@ -546,7 +530,7 @@ module Users
       )
     end
 
-    def preserve_and_anonymize_invoice_messages!(deletable_own_invoice_ids, owned_company_ids)
+    def preserve_invoice_messages!(deletable_own_invoice_ids, owned_company_ids)
       now = Time.current
 
       if deletable_own_invoice_ids.any?
@@ -582,8 +566,6 @@ module Users
 
       InvoiceMessage.where(user_id: @user.id).update_all(
         user_id: nil,
-        author_name: ANONYMIZED_USER_NAME,
-        author_company_name: "Deleted Company",
         updated_at: now
       )
     end
@@ -602,14 +584,7 @@ module Users
       deletable_company_ids = owned_company_ids - tombstone_company_ids
 
       if tombstone_company_ids.any?
-        Company.where(id: tombstone_company_ids).find_each do |company|
-          company.tombstone_and_anonymize!
-          Activity.where(company_id: company.id).update_all(company_name: company.tombstone_label)
-          TaxSubmission.where(company_id: company.id).where.not(company_name: [nil, ""]).update_all(
-            company_name: company.tombstone_label,
-            updated_at: Time.current
-          )
-        end
+        Company.where(id: tombstone_company_ids).find_each(&:deactivate_for_account_deletion!)
       end
 
       if deletable_company_ids.any?

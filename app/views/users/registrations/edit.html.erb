@@ -368,7 +368,7 @@
             </div>
           <% elsif deletion_obligations.shared_records_present? %>
             <div class="account-deletion-shared-notice mt-3" id="account_deletion_shared_records_notice">
-              <div class="account-deletion-shared-title">Shared counterparty records will be anonymized, not deleted</div>
+              <div class="account-deletion-shared-title">Shared counterparty records will be preserved</div>
               <p class="account-deletion-shared-desc mb-0">
                 Your trading partners still rely on
                 <span class="tabular-nums">
@@ -379,7 +379,7 @@
                     (pluralize(deletion_obligations.counterparty_tax_submissions_count, "tax submission") if deletion_obligations.counterparty_tax_submissions_count.positive?)
                   ].compact.to_sentence %>
                 </span>.
-                Deleting your account removes your personal profile and credentials, while replacing your company reference on those shared records with an anonymized deleted-company placeholder.
+                Deleting your account removes your login credentials and makes your company profile inaccessible on Tax Form Hub, while keeping existing company details intact on those historical records.
               </p>
             </div>
           <% end %>
@@ -426,7 +426,7 @@
         <div class="profile-delete-warning-box mb-3">
           <strong>Permanent action.</strong> Confirming the emailed link permanently deletes your account, login credentials, and unreferenced data.
           <% if deletion_obligations.shared_records_present? %>
-            Shared counterparty financial and tax records will be preserved with your company anonymized.
+            Shared counterparty financial and tax records will remain preserved for your trading partners, while your company profile will no longer be accessible on Tax Form Hub.
           <% end %>
         </div>
 

@@ -81,7 +81,7 @@
     <% else %>
       <% if obligations.shared_records_present? %>
         <div class="account-deletion-shared-notice mb-4" id="account_deletion_shared_notice">
-          <div class="account-deletion-shared-title">Shared counterparty records will be preserved &amp; anonymized</div>
+          <div class="account-deletion-shared-title">Shared counterparty records will be preserved</div>
           <p class="account-deletion-shared-desc mb-0">
             To protect trading partners' accounting and statutory tax ledgers,
             <span class="tabular-nums">
@@ -92,7 +92,7 @@
                 (pluralize(obligations.counterparty_tax_submissions_count, "tax submission") if obligations.counterparty_tax_submissions_count.positive?)
               ].compact.to_sentence %>
             </span>
-            will remain intact with your company reference anonymized as a deleted company.
+            will remain intact with existing company details, while your company profile will no longer be accessible on Tax Form Hub.
           </p>
         </div>
       <% end %>

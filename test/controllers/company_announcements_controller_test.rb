@@ -305,10 +305,11 @@ class CompanyAnnouncementsControllerTest < ActionDispatch::IntegrationTest
     assert_equal 0, @regular_member.notifications.unread.where(action: "company_announcement_published").count
     sign_out @regular_member
 
-    # Admin author deletes personal account -> announcement survives on @company with anonymized author_name
+    # Admin author deletes personal account -> announcement survives on @company with original author_name preserved
+    admin_display_name = @admin_member.display_name
     @admin_member.permanently_delete_account!
     ann1.reload
     assert_nil ann1.author_id
-    assert_equal "Deleted User", ann1.author_name
+    assert_equal admin_display_name, ann1.author_name
   end
 end

@@ -3,12 +3,12 @@
   is_own = viewer.present? && message.user_id.present? && message.user_id == viewer.id
   author_display = message.display_author_name
   company_display = message.display_company_name
-  primary_label = if message.user_id.present? && author_display.present? && company_display.present? && author_display != company_display
+  primary_label = if author_display.present? && author_display != "Deleted User" && company_display.present? && author_display != company_display
                     "#{author_display} · #{company_display}"
                   else
                     company_display.presence || author_display
                   end
-  avatar_source = message.user_id.present? ? author_display : (company_display.presence || author_display)
+  avatar_source = (author_display.present? && author_display != "Deleted User") ? author_display : (company_display.presence || author_display)
   avatar_words = avatar_source.to_s.scan(/[[:alnum:]]+/)
   avatar_initials = if avatar_words.size >= 2
                       "#{avatar_words[0][0]}#{avatar_words[1][0]}".upcase

@@ -350,25 +350,25 @@ class InvoiceMessagesControllerTest < ActionDispatch::IntegrationTest
     assert_nil Invoice.find_by(id: @sale_invoice.id)
     assert Invoice.exists?(id: @purchase_invoice.id)
 
-    # Sender's message was re-homed onto recipient's surviving purchase invoice & anonymized
+    # Sender's message was re-homed onto recipient's surviving purchase invoice with original author/company preserved
     sender_msg.reload
     assert_equal @purchase_invoice.id, sender_msg.invoice_id
     assert_nil sender_msg.user_id
-    assert_equal "Deleted User", sender_msg.author_name
-    assert_equal "Deleted Company", sender_msg.author_company_name
+    assert_equal @sender.display_name, sender_msg.author_name
+    assert_equal @sender_company.name, sender_msg.author_company_name
     assert_equal "Here is the final invoice for settlement.", sender_msg.body
 
     recipient_msg.reload
     assert_equal @purchase_invoice.id, recipient_msg.invoice_id
 
-    # Recipient views their surviving purchase invoice: full thread is intact and composer is locked
+    # Recipient views their surviving purchase invoice: full thread is intact with original sender/company details, and composer is locked
     sign_in @recipient
     get invoice_path(@purchase_invoice)
     assert_response :success
     assert_select "#invoice_conversation_count", text: "2"
     assert_select "#invoice_conversation_locked", count: 1
     assert_select "form#invoice_message_form", count: 0
-    assert_select "#invoice_messages_list .invoice-message-author", text: "Deleted Company"
+    assert_select "#invoice_messages_list .invoice-message-author", text: "#{@sender.display_name} · #{@sender_company.name}"
 
     # Posting a new message to a locked tombstoned partner thread is rejected
     assert_no_difference -> { InvoiceMessage.count } do
