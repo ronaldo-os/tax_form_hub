@@ -214,7 +214,7 @@
     </div>
 
     <!-- Desktop Page Title Header Bar -->
-    <div id="desktop_header_bar" class="page-header-bar d-none d-lg-flex align-items-center justify-content-between px-4 py-3 border-bottom bg-sidebar">
+    <div id="desktop_header_bar" class="page-header-bar d-none d-lg-flex align-items-center justify-content-between px-4 py-3 bg-sidebar">
       <div class="d-flex flex-column justify-content-center min-w-0 me-3">
         <% if breadcrumbs.present? %>
           <div class="desktop-header-breadcrumbs mb-1">
@@ -243,7 +243,7 @@
             <i class="fa-solid fa-chevron-down text-muted fs-8"></i>
           </button>
 
-          <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0 mt-2 p-2 rounded-3 modern-user-dropdown-menu" aria-labelledby="headerUserDropdown" style="min-width: 220px;">
+          <ul class="dropdown-menu dropdown-menu-end mt-2 modern-user-dropdown-menu" aria-labelledby="headerUserDropdown" style="min-width: 220px;">
             <!-- Header User Summary -->
             <li class="px-3 py-2 border-bottom">
               <div class="fw-bold fs-7 text-main text-truncate" title="<%= current_user&.email %>">
@@ -298,7 +298,7 @@
   <!-- Global Command Palette Modal -->
   <div class="modal fade" id="commandPaletteModal" tabindex="-1" aria-labelledby="commandPaletteModalLabel" aria-hidden="true">
     <div class="modal-dialog modal-dialog-top modal-lg mt-5">
-      <div class="modal-content shadow-lg border-0 rounded-4 overflow-hidden">
+      <div class="modal-content overflow-hidden">
         <div class="modal-header border-bottom px-3 py-2 bg-body">
           <div class="input-group input-group-lg border-0 shadow-none">
             <span class="input-group-text bg-transparent border-0 pe-2" id="cmd-search-icon">

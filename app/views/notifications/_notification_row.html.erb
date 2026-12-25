@@ -1,16 +1,16 @@
 <%
   is_unread = notification.unread?
 %>
-<div class="card notification-page-card rounded-3 border-0 <%= 'unread-card' if is_unread %>"
+<div class="notification-page-card <%= 'unread-card' if is_unread %>"
      id="notification_row_<%= notification.id %>"
      data-notification-id="<%= notification.id %>"
      data-category="<%= notification.category %>"
      data-status="<%= is_unread ? 'unread' : 'read' %>">
-  <div class="card-body p-2.5 p-sm-3 p-md-3.5">
+  <div class="card-body px-3 py-3">
     <div class="d-flex align-items-start gap-2.5 gap-sm-3">
       
-      <!-- Selection Checkbox (Accessible across mobile and desktop) -->
-      <div class="form-check notification-row-checkbox-wrapper mt-1 me-1">
+      <!-- Selection Checkbox -->
+      <div class="form-check notification-row-checkbox-wrapper mt-0.5">
         <input class="form-check-input notification-select-checkbox"
                type="checkbox"
                value="<%= notification.id %>"
@@ -24,9 +24,12 @@
       <!-- Main Body -->
       <div class="flex-grow-1 min-w-0">
         <!-- Header row -->
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1.5">
-          <div class="d-flex align-items-center gap-2 flex-wrap">
-            <h6 class="mb-0 fw-semibold fs-6 text-main notification-row-title me-1">
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-1">
+          <div class="d-flex align-items-center gap-2 flex-wrap min-w-0">
+            <% if is_unread %>
+              <span class="notification-unread-indicator-dot" aria-label="Unread"></span>
+            <% end %>
+            <h6 class="mb-0 <%= is_unread ? 'fw-semibold' : 'fw-medium' %> text-main notification-row-title" style="font-size: 0.9rem;">
               <% if notification.target_url.present? %>
                 <%= link_to notification.title, click_notification_path(notification), class: "text-decoration-none text-main hover-primary", data: { turbo: false } %>
               <% else %>
@@ -34,87 +37,66 @@
               <% end %>
             </h6>
 
-            <!-- Category & Status Badges -->
+            <!-- Category & Status Tags (Matches /messages .msg-status-pill) -->
             <% if notification.category == "taxes" %>
-              <span class="badge bg-success-subtle text-success fs-9 px-2.5 py-0.5 rounded-pill d-inline-flex align-items-center gap-1.5">
-                <i class="fa-solid fa-file-invoice-dollar me-1"></i><span>Taxes</span>
-              </span>
+              <span class="ui-badge ui-badge--success">Taxes</span>
             <% elsif notification.category == "invoices" %>
-              <span class="badge bg-primary-subtle text-primary fs-9 px-2.5 py-0.5 rounded-pill d-inline-flex align-items-center gap-1.5">
-                <i class="fa-solid fa-file-invoice me-1"></i><span>Invoices</span>
-              </span>
+              <span class="ui-badge ui-badge--info">Invoices</span>
             <% else %>
-              <span class="badge bg-secondary-subtle text-secondary fs-9 px-2.5 py-0.5 rounded-pill d-inline-flex align-items-center gap-1.5">
-                <i class="fa-solid fa-gear me-1"></i><span>System</span>
-              </span>
-            <% end %>
-
-            <% if is_unread %>
-              <span class="badge bg-primary text-white fs-9 px-2 py-0.5 rounded-pill fw-medium">
-                New
-              </span>
+              <span class="ui-badge ui-badge--neutral">System</span>
             <% end %>
           </div>
 
           <!-- Timestamp -->
-          <div class="text-muted fs-8 d-flex align-items-center gap-1.5 flex-shrink-0 ms-auto ms-sm-0" title="<%= notification.created_at.strftime('%B %d, %Y at %I:%M %p') %>">
-            <i class="fa-regular fa-clock fs-9 me-1"></i>
-            <span><%= time_ago_in_words(notification.created_at) %> ago</span>
+          <div class="text-muted tabular-nums flex-shrink-0 ms-auto ms-sm-0" style="font-size: 0.75rem;" title="<%= notification.created_at.strftime('%B %d, %Y at %I:%M %p') %>">
+            <%= time_ago_in_words(notification.created_at) %> ago
           </div>
         </div>
 
         <!-- Message Body -->
         <% if notification.message.present? %>
-          <p class="fs-7 text-secondary mb-2 lh-base notification-row-message mt-2 mb-2">
+          <p class="text-muted mb-2 lh-base notification-row-message" style="font-size: 0.825rem;">
             <%= notification.message %>
           </p>
         <% end %>
 
-        <!-- Metadata & Context Footer -->
-        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 pt-2 border-top border-opacity-10 notification-row-footer">
-          <div class="d-flex align-items-center flex-wrap gap-2 fs-8 text-muted notification-meta-info">
+        <!-- Metadata & Actions Footer -->
+        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 notification-row-footer">
+          <div class="d-flex align-items-center flex-wrap gap-1.5 text-muted notification-meta-info tabular-nums" style="font-size: 0.75rem;">
             <% if notification.actor.present? %>
-              <span class="d-inline-flex align-items-center gap-1.5">
-                <i class="fa-regular fa-user fs-9 me-1"></i>
-                <span class="text-truncate" style="max-width: 160px;"><%= notification.actor.company&.name || notification.actor.email %></span>
-              </span>
-              <span class="text-muted opacity-50 px-1">•</span>
+              <span class="text-truncate" style="max-width: 180px;"><%= notification.actor.company&.name || notification.actor.email %></span>
+              <span>·</span>
             <% end %>
             <span class="notification-action-label"><%= notification.action.humanize %></span>
-            <span class="text-muted opacity-50 px-1">•</span>
-            <span class="fs-9 opacity-75"><%= notification.created_at.strftime('%b %d, %Y • %I:%M %p') %></span>
+            <span>·</span>
+            <span><%= notification.created_at.strftime('%b %-d, %Y · %-I:%M %p') %></span>
           </div>
 
-          <!-- Action Buttons Group with Explicit Touch Targets -->
+          <!-- Compact Action Buttons -->
           <div class="notification-row-actions d-flex gap-2 flex-wrap flex-sm-nowrap justify-content-end ms-auto flex-shrink-0">
-            <!-- Mark as Read / Unread -->
             <% if is_unread %>
               <%= button_to mark_as_read_notification_path(notification),
                             method: :patch,
-                            class: "btn btn-outline-primary btn-sm flex-fill flex-sm-grow-0 text-nowrap d-inline-flex align-items-center justify-content-center gap-2 notification-action-btn",
+                            class: "btn btn-outline-secondary btn-sm flex-fill flex-sm-grow-0 text-nowrap d-inline-flex align-items-center justify-content-center notification-action-btn",
                             form: { class: "m-0 d-inline-block flex-fill flex-sm-grow-0", data: { turbo: true } },
                             title: "Mark as read" do %>
-                <i class="fa-solid fa-check"></i>
-                <span class="d-inline">Mark Read</span>
+                <span>Mark Read</span>
               <% end %>
             <% else %>
               <%= button_to mark_as_unread_notification_path(notification),
                             method: :patch,
-                            class: "btn btn-outline-secondary btn-sm flex-fill flex-sm-grow-0 text-nowrap d-inline-flex align-items-center justify-content-center gap-2 notification-action-btn",
+                            class: "btn btn-outline-secondary btn-sm flex-fill flex-sm-grow-0 text-nowrap d-inline-flex align-items-center justify-content-center notification-action-btn",
                             form: { class: "m-0 d-inline-block flex-fill flex-sm-grow-0", data: { turbo: true } },
                             title: "Mark as unread" do %>
-                <i class="fa-regular fa-envelope"></i>
-                <span class="d-inline">Mark Unread</span>
+                <span>Mark Unread</span>
               <% end %>
             <% end %>
 
-            <!-- Target Resource Link -->
             <% if notification.target_url.present? %>
               <%= link_to click_notification_path(notification),
-                          class: "btn btn-primary btn-sm flex-fill flex-sm-grow-0 text-nowrap d-inline-flex align-items-center justify-content-center gap-2 text-white text-decoration-none notification-action-btn",
+                          class: "btn btn-primary btn-sm flex-fill flex-sm-grow-0 text-nowrap d-inline-flex align-items-center justify-content-center text-white text-decoration-none notification-action-btn",
                           data: { turbo: false } do %>
                 <span>View</span>
-                <i class="fa-solid fa-arrow-up-right-from-square fs-9"></i>
               <% end %>
             <% end %>
           </div>

@@ -3,25 +3,25 @@
   <%= stylesheet_link_tag "invoices", media: "all" %>
 <% end %>
 
-<div class="subscriptions-page container-fluid px-2 px-sm-3 px-md-4 py-2.5">
+<div class="subscriptions-page container px-3 px-md-4 py-4">
   <div id="subscriptions_skeleton">
     <%= render "subscriptions/skeleton" %>
   </div>
 
   <div id="subscriptions_content" style="display: none;">
-  <div class="mt-3 d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center justify-content-between gap-2 mb-3 invoice-header-bar">
+  <div class="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center justify-content-between gap-2 mb-3 invoice-header-bar">
     <!-- Top-Level Tab Navigation: Sales vs Purchases -->
     <div class="tabs-scroll-container">
       <ul class="custom_nav_tabs nav nav-tabs border-0" id="subscriptionTypeTabs" role="tablist">
         <li class="nav-item" role="presentation">
-          <button class="nav-link <%= 'active' if @active_tab == 'sales' %> fw-semibold" id="sales-tab" data-bs-toggle="tab" data-bs-target="#sales-pane" type="button" role="tab" aria-controls="sales-pane" aria-selected="<%= @active_tab == 'sales' %>">
-            <i class="fa-solid fa-arrow-trend-up me-2 text-success"></i>
+          <button class="nav-link <%= 'active' if @active_tab == 'sales' %>" id="sales-tab" data-bs-toggle="tab" data-bs-target="#sales-pane" type="button" role="tab" aria-controls="sales-pane" aria-selected="<%= @active_tab == 'sales' %>">
+            <i class="fa-solid fa-arrow-trend-up"></i>
             <span>Sales</span>
           </button>
         </li>
         <li class="nav-item" role="presentation">
-          <button class="nav-link <%= 'active' if @active_tab == 'purchases' %> fw-semibold" id="purchases-tab" data-bs-toggle="tab" data-bs-target="#purchases-pane" type="button" role="tab" aria-controls="purchases-pane" aria-selected="<%= @active_tab == 'purchases' %>">
-            <i class="fa-solid fa-cart-shopping me-2 text-info"></i>
+          <button class="nav-link <%= 'active' if @active_tab == 'purchases' %>" id="purchases-tab" data-bs-toggle="tab" data-bs-target="#purchases-pane" type="button" role="tab" aria-controls="purchases-pane" aria-selected="<%= @active_tab == 'purchases' %>">
+            <i class="fa-solid fa-cart-shopping"></i>
             <span>Purchases</span>
           </button>
         </li>
@@ -123,8 +123,8 @@
       </div>
 
       <!-- Sales Price Adjustments Section -->
-      <div class="mt-5 mb-3">
-        <h4>Sales Price Adjustments</h4>
+      <div class="mt-4 mb-3">
+        <h2 class="ui-section-heading">Sales Price Adjustments</h2>
       </div>
 
       <div class="d-flex align-items-center mb-3">
@@ -232,8 +232,8 @@
       </div>
 
       <!-- Purchases Price Adjustments Section -->
-      <div class="mt-5 mb-3">
-        <h4>Purchases Price Adjustments</h4>
+      <div class="mt-4 mb-3">
+        <h2 class="ui-section-heading">Purchases Price Adjustments</h2>
       </div>
 
       <div class="d-flex align-items-center mb-3">

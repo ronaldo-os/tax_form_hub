@@ -1,57 +1,51 @@
 @media (max-width: 991.98px) {
 
   /* ==========================================================================
-     MOBILE & TABLETS: CONVERT CARD BORDERS INTO MODERN 3D SHADOW
+     MOBILE & TABLETS: STANDARDIZED FLAT 1PX BORDERED SURFACES (MATCHES /messages)
      ========================================================================== */
   .card,
   .card-filter,
   .invoice-card,
   #invoice_card {
-    border: none !important;
-    border-color: transparent !important;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08),
-      0 8px 10px -6px rgba(0, 0, 0, 0.05),
-      0 2px 4px 0 rgba(0, 0, 0, 0.04) !important;
-    border-radius: 12px !important;
-    transition: transform 0.2s ease, box-shadow 0.2s ease !important;
+    border: 1px solid var(--ui-border, rgba(15, 23, 42, 0.1)) !important;
+    box-shadow: var(--ui-shadow-card, 0 1px 2px rgba(15, 23, 42, 0.04)) !important;
+    border-radius: var(--ui-radius-card, 10px) !important;
+    transition: border-color 0.15s ease, background-color 0.15s ease !important;
   }
 
   [data-theme="dark"] .card,
   [data-theme="dark"] .card-filter,
   [data-theme="dark"] .invoice-card,
   [data-theme="dark"] #invoice_card {
-    border: none !important;
-    border-color: transparent !important;
-    box-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.25),
-      0 6px 12px -2px rgba(0, 0, 0, 0.18),
-      0 0 0 1px rgba(255, 255, 255, 0.07) !important;
+    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.09)) !important;
+    box-shadow: var(--ui-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.24)) !important;
   }
 
   .card-filter.active {
-    border: none !important;
-    box-shadow: 0 12px 28px -4px rgba(0, 174, 255, 0.35),
-      0 0 0 2px var(--main-color) !important;
+    border: 1px solid var(--ui-accent, #0084ff) !important;
+    box-shadow: 0 0 0 1px var(--ui-accent, #0084ff) !important;
   }
 
   [data-theme="dark"] .card-filter.active {
-    border: none !important;
-    box-shadow: 0 14px 30px -4px rgba(0, 174, 255, 0.45),
-      0 0 0 2px var(--main-color) !important;
+    border: 1px solid var(--ui-accent, #2e9aff) !important;
+    box-shadow: 0 0 0 1px var(--ui-accent, #2e9aff) !important;
   }
 
   .custom_nav_tabs {
-    display: flex;
-    width: 100%;
-    padding: 0;
-    background: transparent !important;
-    background-color: transparent !important;
-    border-radius: 12px;
-    gap: 6px;
+    display: inline-flex;
+    width: auto;
+    padding: 3px;
+    background: var(--ui-surface, #ffffff) !important;
+    background-color: var(--ui-surface, #ffffff) !important;
+    border-radius: 8px;
+    border: 1px solid var(--ui-border, rgba(15, 23, 42, 0.1)) !important;
+    gap: 3px;
   }
 
   [data-theme="dark"] .custom_nav_tabs {
-    background: transparent !important;
-    background-color: transparent !important;
+    background: var(--ui-surface, #212529) !important;
+    background-color: var(--ui-surface, #212529) !important;
+    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.09)) !important;
   }
 
   .custom_nav_tabs .nav-item {
@@ -65,8 +59,9 @@
     align-items: center;
     justify-content: center;
     text-align: center;
-    padding: 9px 8px;
-    font-size: 0.85rem;
+    height: 30px;
+    padding: 0 10px;
+    font-size: 0.8125rem;
   }
 
   /* Full screen width container on mobile - DASHBOARD, TAX SUBMISSIONS, LOCATIONS, SUBSCRIPTIONS, COMPANIES, NETWORKS, INVOICES, NOTIFICATIONS & INVOICE FORM PAGES */
@@ -193,22 +188,23 @@
     flex-wrap: nowrap !important;
     width: max-content !important;
     min-width: 100% !important;
-    background: var(--bg-tertiary) !important;
-    background-color: var(--bg-tertiary) !important;
-    border: 1px solid var(--border-color) !important;
-    padding: 3px !important;
-    border-radius: 8px !important;
-    gap: 2px !important;
+    background: transparent !important;
+    background-color: transparent !important;
+    border: none !important;
+    padding: 0 !important;
+    border-radius: 0 !important;
+    gap: 4px !important;
   }
 
   .notifications-center-page #notificationsCategoryTabs .nav-item {
-    flex: 1 0 auto !important;
+    flex: 0 0 auto !important;
     text-align: center;
   }
 
   .notifications-center-page #notificationsCategoryTabs .nav-link {
     white-space: nowrap !important;
-    padding: 6px 12px !important;
+    height: 32px !important;
+    padding: 0 10px !important;
     font-size: 0.8rem !important;
   }
 
@@ -226,17 +222,14 @@
   }
 
   .invoice-form-page .card {
-    border: none !important;
-    border-radius: 16px !important;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08),
-      0 8px 10px -6px rgba(0, 0, 0, 0.05),
-      0 2px 4px 0 rgba(0, 0, 0, 0.04) !important;
+    border: 1px solid var(--ui-border, rgba(15, 23, 42, 0.1)) !important;
+    border-radius: var(--ui-radius-card, 10px) !important;
+    box-shadow: var(--ui-shadow-card, 0 1px 2px rgba(15, 23, 42, 0.04)) !important;
   }
 
   [data-theme="dark"] .invoice-form-page .card {
-    box-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.25),
-      0 6px 12px -2px rgba(0, 0, 0, 0.18),
-      0 0 0 1px rgba(255, 255, 255, 0.07) !important;
+    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.09)) !important;
+    box-shadow: var(--ui-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.24)) !important;
   }
 
   .invoice-form-page .form-control,
@@ -384,17 +377,14 @@
   }
 
   .companies-page .card {
-    border: none !important;
-    border-radius: 16px !important;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08),
-      0 8px 10px -6px rgba(0, 0, 0, 0.05),
-      0 2px 4px 0 rgba(0, 0, 0, 0.04) !important;
+    border: 1px solid var(--ui-border, rgba(15, 23, 42, 0.1)) !important;
+    border-radius: var(--ui-radius-card, 10px) !important;
+    box-shadow: var(--ui-shadow-card, 0 1px 2px rgba(15, 23, 42, 0.04)) !important;
   }
 
   [data-theme="dark"] .companies-page .card {
-    box-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.25),
-      0 6px 12px -2px rgba(0, 0, 0, 0.18),
-      0 0 0 1px rgba(255, 255, 255, 0.07) !important;
+    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.09)) !important;
+    box-shadow: var(--ui-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.24)) !important;
   }
 
   .companies-page .form-control,
@@ -437,18 +427,16 @@
     padding-right: 0;
   }
 
-  /* Modern 3D Card Styling for Mobile & Tablets - TAX SUBMISSIONS, LOCATIONS, SUBSCRIPTIONS & INVOICES PAGES */
+  /* Standardized Flat 1px Card Styling for Mobile & Tablets */
   .tax-submissions-page .card,
   .locations-page .card,
   .subscriptions-page .card,
   .invoices-page .card {
-    background: var(--card-bg) !important;
-    border: none !important;
-    border-radius: 12px !important;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08),
-      0 8px 10px -6px rgba(0, 0, 0, 0.05),
-      0 2px 4px 0 rgba(0, 0, 0, 0.04) !important;
-    margin-bottom: 1.25rem !important;
+    background: var(--ui-surface, var(--card-bg)) !important;
+    border: 1px solid var(--ui-border, rgba(15, 23, 42, 0.1)) !important;
+    border-radius: var(--ui-radius-card, 10px) !important;
+    box-shadow: var(--ui-shadow-card, 0 1px 2px rgba(15, 23, 42, 0.04)) !important;
+    margin-bottom: 1rem !important;
   }
 
   .invoices-page .invoice-stats-row .card {
@@ -459,9 +447,8 @@
   [data-theme="dark"] .locations-page .card,
   [data-theme="dark"] .subscriptions-page .card,
   [data-theme="dark"] .invoices-page .card {
-    box-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.25),
-      0 6px 12px -2px rgba(0, 0, 0, 0.18),
-      0 0 0 1px rgba(255, 255, 255, 0.07) !important;
+    border: 1px solid var(--ui-border, rgba(255, 255, 255, 0.09)) !important;
+    box-shadow: var(--ui-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.24)) !important;
   }
 
   .tax-submissions-page .card-body,
@@ -1106,21 +1093,17 @@
     top: 0;
     left: 0;
     right: 0;
-    height: 64px;
-    background: var(--bg-sidebar);
-    border-bottom: none !important;
+    height: 60px;
+    background: var(--ui-surface, var(--bg-sidebar));
+    border-bottom: 1px solid var(--ui-border, rgba(15, 23, 42, 0.1)) !important;
     z-index: 100002;
     padding: 0 16px;
-    box-shadow: 0 10px 25px -5px rgba(0, 0, 0, 0.08),
-      0 8px 10px -6px rgba(0, 0, 0, 0.05),
-      0 2px 4px 0 rgba(0, 0, 0, 0.04) !important;
+    box-shadow: none !important;
   }
 
   [data-theme="dark"] .app-header {
-    border-bottom: none !important;
-    box-shadow: 0 10px 25px -4px rgba(0, 0, 0, 0.25),
-      0 6px 12px -2px rgba(0, 0, 0, 0.18),
-      0 0 0 1px rgba(255, 255, 255, 0.07) !important;
+    border-bottom: 1px solid var(--ui-border, rgba(255, 255, 255, 0.09)) !important;
+    box-shadow: none !important;
   }
 
   .mobile-page-title {
@@ -1423,31 +1406,31 @@
 
 .networks-page,
 .network-invite-modal {
-  font-family: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --net-surface: var(--card-bg, #ffffff);
-  --net-surface-subtle: var(--bg-secondary, #f8f9fa);
-  --net-surface-hover: var(--bg-tertiary, #f1f3f5);
-  --net-border: rgba(33, 37, 41, 0.1);
-  --net-border-strong: var(--form-field-border, #cbd5e1);
-  --net-text-primary: var(--text-main, #212529);
-  --net-text-secondary: #495057;
-  --net-text-muted: var(--text-muted, #6c757d);
-  --net-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.04);
-  --net-shadow-popover: 0 10px 24px -4px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+  font-family: var(--ui-font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  --net-surface: var(--ui-surface, #ffffff);
+  --net-surface-subtle: var(--ui-surface-subtle, #f8fafc);
+  --net-surface-hover: var(--ui-surface-hover, #f3f5f8);
+  --net-border: var(--ui-border, rgba(15, 23, 42, 0.1));
+  --net-border-strong: var(--ui-border-strong, #cbd5e1);
+  --net-text-primary: var(--ui-text, #0f172a);
+  --net-text-secondary: var(--ui-text-secondary, #475569);
+  --net-text-muted: var(--ui-text-muted, #64748b);
+  --net-shadow-xs: var(--ui-shadow-card, 0 1px 2px rgba(15, 23, 42, 0.04));
+  --net-shadow-popover: var(--ui-shadow-popover, 0 10px 24px -4px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06));
 }
 
 [data-theme="dark"] .networks-page,
 [data-theme="dark"] .network-invite-modal {
-  --net-surface: var(--card-bg, #212529);
-  --net-surface-subtle: var(--bg-tertiary, #25292d);
-  --net-surface-hover: var(--bg-secondary, #2c3034);
-  --net-border: rgba(255, 255, 255, 0.09);
-  --net-border-strong: var(--border-color, #495057);
-  --net-text-primary: var(--text-main, #f8f9fa);
-  --net-text-secondary: #ced4da;
-  --net-text-muted: var(--text-muted, #adb5bd);
-  --net-shadow-xs: 0 1px 2px rgba(0, 0, 0, 0.22);
-  --net-shadow-popover: 0 14px 28px -4px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
+  --net-surface: var(--ui-surface, #212529);
+  --net-surface-subtle: var(--ui-surface-subtle, #25292d);
+  --net-surface-hover: var(--ui-surface-hover, #2a2f36);
+  --net-border: var(--ui-border, rgba(255, 255, 255, 0.09));
+  --net-border-strong: var(--ui-border-strong, #495057);
+  --net-text-primary: var(--ui-text, #f1f5f9);
+  --net-text-secondary: var(--ui-text-secondary, #cbd5e1);
+  --net-text-muted: var(--ui-text-muted, #94a3b8);
+  --net-shadow-xs: var(--ui-shadow-card, 0 1px 2px rgba(0, 0, 0, 0.24));
+  --net-shadow-popover: var(--ui-shadow-popover, 0 14px 28px -4px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08));
 }
 
 .networks-page .tabular-nums,
@@ -1500,25 +1483,25 @@
   display: inline-flex !important;
   align-items: center !important;
   justify-content: center !important;
-  gap: 0.5rem !important;
-  height: 36px !important;
-  padding: 0 0.875rem !important;
+  gap: 0.45rem !important;
+  height: 34px !important;
+  padding: 0 14px !important;
   border-radius: 6px !important;
   font-size: 0.8125rem !important;
-  font-weight: 600 !important;
+  font-weight: 500 !important;
   line-height: 1 !important;
   white-space: nowrap !important;
-  background-color: var(--main-color, #00aeff) !important;
-  border: 1px solid var(--main-color, #00aeff) !important;
+  background-color: var(--ui-accent, #0084ff) !important;
+  border: 1px solid var(--ui-accent, #0084ff) !important;
   color: #ffffff !important;
-  box-shadow: var(--net-shadow-xs);
-  transition: background-color 0.15s ease, border-color 0.15s ease, transform 0.1s ease;
+  box-shadow: none;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 
 .networks-page .network-invite-btn:hover,
 .network-invite-modal .network-invite-btn:hover {
-  background-color: var(--active-color, #20b9ff) !important;
-  border-color: var(--active-color, #20b9ff) !important;
+  background-color: var(--ui-accent-hover, #0073e6) !important;
+  border-color: var(--ui-accent-hover, #0073e6) !important;
   color: #ffffff !important;
 }
 
@@ -2401,13 +2384,12 @@
   html.sidebar-expanded .app-sidebar~#main_content_div,
   .app-sidebar.app-active~#main_content_div,
   body:has(.app-sidebar.app-active) #main_content_div {
-    margin-left: 315px !important;
+    margin-left: 300px !important;
   }
 }
 
 @media (min-width: 992px) and (max-width: 1199.98px) {
   .networks-page {
-    max-width: 100% !important;
     padding-left: 1.25rem !important;
     padding-right: 1.25rem !important;
   }

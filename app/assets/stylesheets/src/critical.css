@@ -4,25 +4,45 @@
 /* Theme variables - MUST be first for proper rendering */
 :root,
 [data-theme="light"] {
-  --main-color: #00aeff;
-  --active-color: #20b9ff;
-  --app-clr: rgb(240 240 240);
-  --side-app-bg: #00aeff;
-  --bg-body: rgb(240, 240, 240);
+  --main-color: #0084ff;
+  --active-color: #0073e6;
+  --app-clr: #f4f5f7;
+  --side-app-bg: #0084ff;
+  --bg-body: #f4f5f7;
   --bg-sidebar: #ffffff;
-  --bg-secondary: #f8f9fa;
-  --bg-tertiary: #f1f3f5;
-  --text-main: #212529;
-  --text-sidebar: #333333;
-  --border-color: #d1d1d1;
+  --bg-secondary: #f8fafc;
+  --bg-tertiary: #f3f5f8;
+  --text-main: #0f172a;
+  --text-sidebar: #334155;
+  --border-color: rgba(15, 23, 42, 0.1);
   --card-bg: #ffffff;
   --input-bg: #ffffff;
-  --input-text: #212529;
+  --input-text: #0f172a;
   --table-bg: #ffffff;
-  --table-border-color: #ffffff;
+  --table-border-color: rgba(15, 23, 42, 0.08);
   --modal-content-bg: #ffffff;
-  --modal-content-color: #212529;
-  --text-muted: #6c757d;
+  --modal-content-color: #0f172a;
+  --text-muted: #64748b;
+
+  /* Standardized UI Design System Tokens (Modeled on /messages) */
+  --ui-font-sans: Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --ui-surface: #ffffff;
+  --ui-surface-subtle: #f8fafc;
+  --ui-surface-hover: #f3f5f8;
+  --ui-border: rgba(15, 23, 42, 0.1);
+  --ui-border-strong: #cbd5e1;
+  --ui-text: #0f172a;
+  --ui-text-secondary: #475569;
+  --ui-text-muted: #64748b;
+  --ui-accent: #0084ff;
+  --ui-accent-hover: #0073e6;
+  --ui-accent-soft: rgba(0, 132, 255, 0.06);
+  --ui-radius-card: 10px;
+  --ui-radius-control: 6px;
+  --ui-radius-switcher: 8px;
+  --ui-radius-badge: 4px;
+  --ui-shadow-card: 0 1px 2px rgba(15, 23, 42, 0.04);
+  --ui-shadow-popover: 0 10px 24px -4px rgba(15, 23, 42, 0.12), 0 2px 6px rgba(15, 23, 42, 0.06);
 
   /* Skeleton Loader Tokens */
   --skeleton-base: #cbd2d9;
@@ -49,9 +69,9 @@
   --form-field-text: var(--input-text);
   --form-field-border: #cbd5e1;
   --form-field-hover-border: #94a3b8;
-  --form-field-placeholder: #6c757d;
+  --form-field-placeholder: #64748b;
   --form-field-focus-border: var(--main-color);
-  --form-field-focus-ring: 0 0 0 0.2rem rgba(0, 174, 255, 0.2);
+  --form-field-focus-ring: 0 0 0 0.2rem rgba(0, 132, 255, 0.18);
   --form-field-disabled-bg: #f1f5f9;
   --form-field-disabled-text: #64748b;
   --form-field-disabled-border: #e2e8f0;
@@ -60,28 +80,45 @@
   --form-field-readonly-border: #cbd5e1;
   --form-field-error-border: #dc3545;
   --form-field-error-ring: 0 0 0 0.2rem rgba(220, 53, 69, 0.2);
-  --form-field-addon-bg: #f8f9fa;
-  --form-field-addon-text: #495057;
+  --form-field-addon-bg: #f8fafc;
+  --form-field-addon-text: #475569;
 }
 
 [data-theme="dark"] {
-  --app-clr: #1a1d21;
-  --side-app-bg: #00aeff;
-  --bg-body: #1a1d21;
+  --main-color: #2e9aff;
+  --active-color: #4ea9ff;
+  --app-clr: #181b1f;
+  --side-app-bg: #2e9aff;
+  --bg-body: #181b1f;
   --bg-sidebar: #212529;
-  --bg-secondary: #2c3034;
-  --bg-tertiary: #25292d;
-  --text-main: #f8f9fa;
-  --text-sidebar: #f8f9fa;
+  --bg-secondary: #25292d;
+  --bg-tertiary: #2a2f36;
+  --text-main: #f1f5f9;
+  --text-sidebar: #e2e8f0;
   --border-color: #495057;
   --card-bg: #212529;
   --input-bg: #2b3035;
-  --input-text: #f8f9fa;
+  --input-text: #f1f5f9;
   --table-bg: #212529;
-  --table-border-color: #343a40;
+  --table-border-color: rgba(255, 255, 255, 0.08);
   --modal-content-bg: #212529;
-  --modal-content-color: #f8f9fa;
-  --text-muted: #adb5bd;
+  --modal-content-color: #f1f5f9;
+  --text-muted: #94a3b8;
+
+  /* Standardized UI Design System Tokens (Dark Mode) */
+  --ui-surface: #212529;
+  --ui-surface-subtle: #25292d;
+  --ui-surface-hover: #2a2f36;
+  --ui-border: rgba(255, 255, 255, 0.09);
+  --ui-border-strong: #495057;
+  --ui-text: #f1f5f9;
+  --ui-text-secondary: #cbd5e1;
+  --ui-text-muted: #94a3b8;
+  --ui-accent: #2e9aff;
+  --ui-accent-hover: #4ea9ff;
+  --ui-accent-soft: rgba(46, 154, 255, 0.08);
+  --ui-shadow-card: 0 1px 2px rgba(0, 0, 0, 0.24);
+  --ui-shadow-popover: 0 14px 28px -4px rgba(0, 0, 0, 0.55), 0 0 0 1px rgba(255, 255, 255, 0.08);
 
   /* Skeleton Loader Tokens (Dark Mode) */
   --skeleton-base: #3a424c;
@@ -96,9 +133,9 @@
   --form-field-text: var(--input-text);
   --form-field-border: #495057;
   --form-field-hover-border: #6c757d;
-  --form-field-placeholder: #9ca3af;
+  --form-field-placeholder: #94a3b8;
   --form-field-focus-border: var(--main-color);
-  --form-field-focus-ring: 0 0 0 0.2rem rgba(0, 174, 255, 0.25);
+  --form-field-focus-ring: 0 0 0 0.2rem rgba(46, 154, 255, 0.24);
   --form-field-disabled-bg: #212529;
   --form-field-disabled-text: #868e96;
   --form-field-disabled-border: #343a40;
@@ -118,7 +155,7 @@ html {
 
 body {
   height: 100%;
-  font-family: "Roboto", sans-serif;
+  font-family: var(--ui-font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
   background-color: var(--bg-body) !important;
   color: var(--text-main);
   margin: 0;
@@ -216,16 +253,16 @@ h6 {
   .page-header-bar {
     position: relative;
     z-index: 1055;
-    margin-left: 95px !important;
+    margin-left: 80px !important;
     transition: margin-left 0.3s ease;
-    border-bottom: 1px solid var(--border-color);
+    border-bottom: none;
   }
 
   html.sidebar-expanded .page-header-bar,
   html.sidebar-expanded .app-sidebar~.page-header-bar,
   .app-sidebar.app-active~.page-header-bar,
   body:has(.app-sidebar.app-active) .page-header-bar {
-    margin-left: 315px !important;
+    margin-left: 300px !important;
   }
 }
 
@@ -394,7 +431,7 @@ h6 {
   html.sidebar-expanded .app-sidebar~#main_content_div,
   .app-sidebar.app-active~#main_content_div,
   body:has(.app-sidebar.app-active) #main_content_div {
-    margin-left: 315px !important;
+    margin-left: 300px !important;
   }
 }
 
@@ -498,10 +535,13 @@ a {
 
 /* Skeleton Loading Critical Keyframes */
 @keyframes skeleton-pulse {
-  0%, 100% {
+
+  0%,
+  100% {
     background-color: var(--skeleton-base, #cbd2d9);
     opacity: 1;
   }
+
   50% {
     background-color: var(--skeleton-highlight, #eef1f5);
     opacity: 0.32;
@@ -509,10 +549,13 @@ a {
 }
 
 @keyframes skeleton-pulse-dark {
-  0%, 100% {
+
+  0%,
+  100% {
     background-color: var(--skeleton-base, #3a424c);
     opacity: 1;
   }
+
   50% {
     background-color: var(--skeleton-highlight, #64748b);
     opacity: 0.30;
@@ -520,9 +563,12 @@ a {
 }
 
 @keyframes skeleton-shimmer {
-  0%, 100% {
+
+  0%,
+  100% {
     opacity: 1;
   }
+
   50% {
     opacity: 0.32;
   }
@@ -532,12 +578,14 @@ a {
   from {
     opacity: 0.6;
   }
+
   to {
     opacity: 1;
   }
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   .skeleton-fade-out,
   .skeleton-fade-in {
     transition: none !important;
@@ -564,7 +612,7 @@ a {
   color: var(--text-muted, #6c757d);
 }
 
-.app-breadcrumbs-nav .breadcrumb-item + .breadcrumb-item::before {
+.app-breadcrumbs-nav .breadcrumb-item+.breadcrumb-item::before {
   content: "›";
   display: inline-block;
   padding: 0 0.35rem;

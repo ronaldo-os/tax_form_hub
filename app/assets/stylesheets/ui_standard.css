@@ -1,0 +1,721 @@
+/* ============================================================================
+   Tax Form Hub — Standardized UI Design System
+   Modeled on the /messages page aesthetic:
+   - Flat neutral surfaces with crisp 1px borders and restrained xs elevation
+   - Inter / system sans-serif typography with tabular-nums for data
+   - Consistent segmented section switchers, flat inline filter tabs,
+     6px-radius buttons, 4px-radius semantic status badges, and clean toolbars
+   - Full Light & Dark theme parity
+   ============================================================================ */
+
+/* Global Typography & Tabular Numerals */
+body {
+  font-family: var(--ui-font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+.tabular-nums,
+table.table-compact td,
+table.dataTable td,
+.stat-card-number,
+.bento-value,
+.bento-financial-value,
+.substat-value {
+  font-variant-numeric: tabular-nums;
+}
+
+/* ============================================================================
+   Standardized Page Shells & Top Bars
+   ============================================================================ */
+
+.ui-page-shell {
+  width: 100%;
+  margin: 0 auto;
+}
+
+.ui-page-shell--narrow {
+  max-width: 980px;
+}
+
+.ui-page-shell--medium {
+  width: 100%;
+}
+
+.ui-top-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 1rem;
+}
+
+.ui-top-meta {
+  font-size: 0.8125rem;
+  color: var(--ui-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.ui-section-heading {
+  font-size: 0.9375rem;
+  font-weight: 600;
+  color: var(--ui-text);
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+
+/* ============================================================================
+   Standardized Desktop Header Bar & Chrome Refinement
+   ============================================================================ */
+
+#desktop_header_bar.page-header-bar {
+  background-color: var(--ui-surface) !important;
+  border-bottom: none !important;
+  padding-top: 0.75rem !important;
+  padding-bottom: 0.75rem !important;
+  box-shadow: none !important;
+}
+
+#desktop_header_bar .desktop-page-title {
+  font-size: 1.125rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.015em;
+  color: var(--ui-text) !important;
+}
+
+.app-header {
+  background-color: var(--ui-surface) !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+  box-shadow: none !important;
+}
+
+.app-header .mobile-page-title {
+  font-size: 1rem !important;
+  font-weight: 600 !important;
+  letter-spacing: -0.01em;
+  color: var(--ui-text) !important;
+}
+
+.app-sidebar ul li a .app-text {
+  font-size: 0.875rem;
+  font-weight: 500;
+  text-transform: none;
+  letter-spacing: -0.005em;
+}
+
+.app-sidebar ul li.app-active a .app-text {
+  font-weight: 600;
+}
+
+.app-sidebar ul li.app-logo .app-text {
+  font-size: 1.05rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  text-transform: none;
+}
+
+/* ============================================================================
+   Standardized Flat Card Surfaces (Replaces Heavy 3D Drop Shadows)
+   ============================================================================ */
+
+.ui-card,
+.card:not(.force-light-mode):not(#invoice_card) {
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-border) !important;
+  border-radius: var(--ui-radius-card, 10px) !important;
+  box-shadow: var(--ui-shadow-card) !important;
+  color: var(--ui-text);
+  transition: border-color 0.15s ease, background-color 0.15s ease;
+}
+
+[data-theme="dark"] .ui-card,
+[data-theme="dark"] .card:not(.force-light-mode):not(#invoice_card) {
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: var(--ui-shadow-card) !important;
+}
+
+/* Preserve clean document border on screen for invoice_card while keeping print/PDF crisp */
+#invoice_card:not(.force-light-mode),
+.invoice-card:not(.force-light-mode) {
+  border: 1px solid var(--ui-border) !important;
+  border-radius: var(--ui-radius-card, 10px) !important;
+  box-shadow: var(--ui-shadow-card) !important;
+}
+
+.ui-card-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 12px 16px;
+  border-bottom: 1px solid var(--ui-border);
+  background-color: var(--ui-surface);
+}
+
+.ui-card-title {
+  font-size: 0.9rem;
+  font-weight: 600;
+  color: var(--ui-text);
+  margin: 0;
+  line-height: 1.35;
+}
+
+.ui-card-subtitle {
+  font-size: 0.78rem;
+  color: var(--ui-text-muted);
+  margin: 0;
+}
+
+/* ============================================================================
+   Standardized Segmented Section Switcher (Matches .msg-section-switcher)
+   Applies globally to .custom_nav_tabs across Invoices, Taxes, Subscriptions
+   ============================================================================ */
+
+.custom_nav_tabs,
+.custom_nav_tabs.nav-tabs {
+  display: inline-flex !important;
+  align-items: center !important;
+  gap: 3px !important;
+  padding: 3px !important;
+  border-radius: var(--ui-radius-switcher, 8px) !important;
+  background-color: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: none !important;
+}
+
+[data-theme="dark"] .custom_nav_tabs,
+[data-theme="dark"] .custom_nav_tabs.nav-tabs {
+  background-color: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+}
+
+.custom_nav_tabs .nav-item {
+  margin: 0 !important;
+}
+
+.custom_nav_tabs.nav-tabs .nav-link,
+.custom_nav_tabs .nav-link {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 6px !important;
+  height: 30px !important;
+  padding: 0 12px !important;
+  border-radius: var(--ui-radius-control, 6px) !important;
+  border: none !important;
+  background-color: transparent !important;
+  color: var(--ui-text-secondary) !important;
+  font-size: 0.8125rem !important;
+  font-weight: 500 !important;
+  line-height: 1 !important;
+  white-space: nowrap;
+  box-shadow: none !important;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.custom_nav_tabs.nav-tabs .nav-link:hover,
+.custom_nav_tabs .nav-link:hover {
+  background-color: var(--ui-surface-hover) !important;
+  color: var(--ui-text) !important;
+  border: none !important;
+}
+
+.custom_nav_tabs.nav-tabs .nav-link.active,
+.custom_nav_tabs.nav-tabs .nav-link.active:hover,
+.custom_nav_tabs .nav-link.active,
+.custom_nav_tabs .nav-link.active:hover {
+  background-color: var(--ui-surface-hover) !important;
+  color: var(--ui-text) !important;
+  font-weight: 600 !important;
+  border: none !important;
+  box-shadow: none !important;
+}
+
+.custom_nav_tabs .nav-link > i,
+.custom_nav_tabs .nav-link > svg {
+  color: var(--ui-text-muted) !important;
+  font-size: 0.8rem;
+  margin: 0 !important;
+}
+
+.custom_nav_tabs .nav-link.active > i,
+.custom_nav_tabs .nav-link.active > svg {
+  color: var(--ui-text) !important;
+}
+
+/* ============================================================================
+   Standardized Buttons (Matches .msg-btn-primary / .msg-btn-ghost / .ann-action-btn)
+   ============================================================================ */
+
+.btn {
+  border-radius: var(--ui-radius-control, 6px) !important;
+  font-weight: 500 !important;
+  box-shadow: none !important;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease, opacity 0.15s ease;
+}
+
+.btn.rounded-pill {
+  border-radius: var(--ui-radius-control, 6px) !important;
+}
+
+.btn-sm {
+  height: 34px;
+  padding: 0 12px !important;
+  font-size: 0.8125rem !important;
+  line-height: 1 !important;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+
+.btn-primary,
+.btn-primary:focus {
+  background-color: var(--ui-accent) !important;
+  border: 1px solid var(--ui-accent) !important;
+  color: #ffffff !important;
+}
+
+.btn-primary:hover {
+  background-color: var(--ui-accent-hover) !important;
+  border-color: var(--ui-accent-hover) !important;
+  color: #ffffff !important;
+}
+
+.btn-back,
+.btn-light,
+.btn-outline-secondary {
+  background-color: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-text-secondary) !important;
+}
+
+.btn-back:hover,
+.btn-light:hover,
+.btn-outline-secondary:hover,
+.btn-outline-secondary:active,
+.btn-outline-secondary.show {
+  background-color: var(--ui-surface-hover) !important;
+  border-color: var(--ui-border-strong) !important;
+  color: var(--ui-text) !important;
+}
+
+.btn-outline-primary {
+  background-color: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border-strong) !important;
+  color: var(--ui-text) !important;
+}
+
+.btn-outline-primary:hover,
+.btn-outline-primary:active,
+.btn-outline-primary.show {
+  background-color: var(--ui-surface-hover) !important;
+  border-color: var(--ui-accent) !important;
+  color: var(--ui-accent) !important;
+}
+
+.btn-danger {
+  background-color: #dc2626 !important;
+  border: 1px solid #dc2626 !important;
+  color: #ffffff !important;
+}
+
+.btn-danger:hover {
+  background-color: #b91c1c !important;
+  border-color: #b91c1c !important;
+  color: #ffffff !important;
+}
+
+.btn:focus-visible {
+  outline: 2px solid var(--ui-accent);
+  outline-offset: 2px;
+}
+
+/* Override overly wide 10px icon gap from legacy rule to crisp 6px */
+.btn.d-inline-flex,
+.btn.d-flex,
+a.btn.d-inline-flex,
+a.btn.d-flex,
+.btn-group .btn.d-inline-flex,
+.btn-group .btn.d-flex,
+.invoice-action-buttons .btn {
+  gap: 6px !important;
+  column-gap: 6px !important;
+}
+
+.btn-xs,
+.ui-btn-compact {
+  height: 28px !important;
+  padding: 0 9px !important;
+  font-size: 0.75rem !important;
+  font-weight: 500 !important;
+  border-radius: 6px !important;
+}
+
+/* ============================================================================
+   Standardized Status Pills & Badges (Matches .msg-status-pill / .ann-badge)
+   ============================================================================ */
+
+.status-pill,
+.ui-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2px 7px;
+  border-radius: var(--ui-radius-badge, 4px);
+  font-size: 0.6875rem;
+  font-weight: 500;
+  line-height: 1.45;
+  letter-spacing: 0.01em;
+  text-transform: capitalize;
+  white-space: nowrap;
+  border: 1px solid var(--ui-border);
+  background-color: var(--ui-surface-subtle);
+  color: var(--ui-text-secondary);
+}
+
+.status-pill-success,
+.ui-badge--success {
+  color: #047857;
+  background-color: #ecfdf5;
+  border-color: #d1fae5;
+}
+
+.status-pill-danger,
+.ui-badge--danger {
+  color: #b91c1c;
+  background-color: #fef2f2;
+  border-color: #fecaca;
+}
+
+.status-pill-warning,
+.ui-badge--warning {
+  color: #b45309;
+  background-color: #fffbeb;
+  border-color: #fde68a;
+}
+
+.status-pill-info,
+.status-pill-primary,
+.ui-badge--info {
+  color: #0369a1;
+  background-color: #f0f9ff;
+  border-color: #bae6fd;
+}
+
+.status-pill-secondary,
+.status-pill-draft,
+.ui-badge--neutral {
+  color: var(--ui-text-secondary);
+  background-color: var(--ui-surface-subtle);
+  border-color: var(--ui-border);
+}
+
+[data-theme="dark"] .status-pill-success,
+[data-theme="dark"] .ui-badge--success {
+  color: #34d399;
+  background-color: rgba(16, 185, 129, 0.14);
+  border-color: rgba(52, 211, 153, 0.28);
+}
+
+[data-theme="dark"] .status-pill-danger,
+[data-theme="dark"] .ui-badge--danger {
+  color: #f87171;
+  background-color: rgba(239, 68, 68, 0.14);
+  border-color: rgba(248, 113, 113, 0.28);
+}
+
+[data-theme="dark"] .status-pill-warning,
+[data-theme="dark"] .ui-badge--warning {
+  color: #fbbf24;
+  background-color: rgba(245, 158, 11, 0.14);
+  border-color: rgba(251, 191, 36, 0.28);
+}
+
+[data-theme="dark"] .status-pill-info,
+[data-theme="dark"] .status-pill-primary,
+[data-theme="dark"] .ui-badge--info {
+  color: #38bdf8;
+  background-color: rgba(56, 189, 248, 0.14);
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+[data-theme="dark"] .status-pill-secondary,
+[data-theme="dark"] .status-pill-draft,
+[data-theme="dark"] .ui-badge--neutral {
+  color: var(--ui-text-secondary);
+  background-color: var(--ui-surface-subtle);
+  border-color: var(--ui-border);
+}
+
+/* ============================================================================
+   Standardized Tables & DataTables (Flat Dividers, Muted Headers, Tabular)
+   ============================================================================ */
+
+table.table-compact thead th,
+.table-compact thead th,
+.table thead.table-light th {
+  padding: 0.55rem 0.75rem !important;
+  font-size: 0.72rem !important;
+  font-weight: 600 !important;
+  text-transform: uppercase;
+  letter-spacing: 0.035em;
+  color: var(--ui-text-muted) !important;
+  background-color: var(--ui-surface-subtle) !important;
+  border-top: 0 !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+}
+
+table.table-compact tbody td,
+.table-compact tbody td {
+  padding: 0.55rem 0.75rem !important;
+  font-size: 0.825rem !important;
+  color: var(--ui-text);
+  border-top: 1px solid var(--ui-border) !important;
+  border-bottom: 0 !important;
+}
+
+table.table-compact tbody tr:first-child td,
+.table-compact tbody tr:first-child td {
+  border-top: 0 !important;
+}
+
+table.table-compact tbody tr:hover td,
+.table-compact tbody tr:hover td {
+  background-color: var(--ui-surface-hover) !important;
+}
+
+.page-link {
+  background-color: var(--ui-surface);
+  color: var(--ui-text-secondary);
+  border: 1px solid var(--ui-border);
+  font-size: 0.75rem !important;
+  font-weight: 500;
+  border-radius: 6px !important;
+}
+
+.page-link:hover {
+  background-color: var(--ui-surface-hover);
+  color: var(--ui-text);
+  border-color: var(--ui-border-strong);
+}
+
+.page-item.active .page-link {
+  background-color: var(--ui-accent) !important;
+  border-color: var(--ui-accent) !important;
+  color: #ffffff !important;
+}
+
+/* ============================================================================
+   Standardized Bulk Action Bars, Dropdowns & Modals
+   ============================================================================ */
+
+.invoice-bulk-bar,
+.tax-submissions-bulk-bar,
+.locations-bulk-bar,
+.subscriptions-bulk-bar,
+.notification-bulk-bar {
+  background-color: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  border-radius: var(--ui-radius-card, 10px) !important;
+  box-shadow: var(--ui-shadow-card) !important;
+}
+
+.dropdown-menu {
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-border) !important;
+  border-radius: 8px !important;
+  box-shadow: var(--ui-shadow-popover) !important;
+  color: var(--ui-text);
+  padding: 4px !important;
+}
+
+.dropdown-item {
+  border-radius: 6px;
+  font-size: 0.8125rem;
+  color: var(--ui-text-secondary);
+  padding: 0.4rem 0.65rem;
+  transition: background-color 0.12s ease, color 0.12s ease;
+}
+
+.dropdown-item:hover,
+.dropdown-item:focus {
+  background-color: var(--ui-surface-hover);
+  color: var(--ui-text);
+}
+
+.dropdown-divider {
+  border-top-color: var(--ui-border);
+  margin: 4px 0;
+}
+
+.modal-content,
+.attachment-modal .modal-content {
+  background-color: var(--ui-surface) !important;
+  color: var(--ui-text) !important;
+  border: 1px solid var(--ui-border) !important;
+  border-radius: var(--ui-radius-card, 10px) !important;
+  box-shadow: var(--ui-shadow-popover) !important;
+}
+
+.modal-header,
+.attachment-modal .modal-header {
+  background: var(--ui-surface) !important;
+  border-bottom: 1px solid var(--ui-border) !important;
+  padding: 14px 18px !important;
+}
+
+.modal-header .modal-title {
+  font-size: 0.95rem !important;
+  font-weight: 600 !important;
+  color: var(--ui-text) !important;
+}
+
+.modal-footer {
+  border-top: 1px solid var(--ui-border) !important;
+  padding: 12px 18px !important;
+}
+
+/* Strip gradient fluff on attachment cards & modal buttons */
+.attachment-card {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  border-radius: 8px !important;
+  box-shadow: none !important;
+}
+
+.attachment-icon-pdf,
+.attachment-icon-generic {
+  background: var(--ui-surface-subtle) !important;
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: none !important;
+  border-radius: 8px !important;
+}
+
+.attachment-actions .attachment-action-view {
+  background: var(--ui-accent) !important;
+  border: 1px solid var(--ui-accent) !important;
+  box-shadow: none !important;
+  border-radius: 6px !important;
+}
+
+.attachment-actions .attachment-action-view:hover {
+  background: var(--ui-accent-hover) !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+.attachment-actions .attachment-action-download {
+  background: var(--ui-surface) !important;
+  border: 1px solid var(--ui-border) !important;
+  color: var(--ui-text-secondary) !important;
+  box-shadow: none !important;
+  border-radius: 6px !important;
+}
+
+.attachment-actions .attachment-action-download:hover {
+  background: var(--ui-surface-hover) !important;
+  color: var(--ui-text) !important;
+  transform: none !important;
+  box-shadow: none !important;
+}
+
+/* Standardized Empty State Component (Matches .msg-empty-state) */
+.ui-empty-state {
+  padding: 48px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.ui-empty-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 9999px;
+  background-color: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-border);
+  color: var(--ui-text-muted);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 14px;
+}
+
+.ui-empty-title {
+  font-size: 0.95rem;
+  font-weight: 600;
+  color: var(--ui-text);
+  margin: 0 0 6px 0;
+}
+
+.ui-empty-copy {
+  font-size: 0.825rem;
+  color: var(--ui-text-muted);
+  max-width: 390px;
+  margin: 0 0 12px 0;
+  line-height: 1.5;
+}
+
+/* Standardized Stat Tile inside Detail Views */
+.overview-stat-tile {
+  background-color: var(--ui-surface-subtle);
+  border: 1px solid var(--ui-border);
+  border-radius: 8px;
+}
+
+/* Standalone Error & Auth Cards */
+.auth-page-wrapper {
+  background-color: var(--bg-body);
+}
+
+.auth-card {
+  border-radius: var(--ui-radius-card, 10px) !important;
+  border: 1px solid var(--ui-border) !important;
+  box-shadow: var(--ui-shadow-card) !important;
+}
+
+.ui-status-page {
+  min-height: 70vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.ui-status-card {
+  width: 100%;
+  max-width: 480px;
+  padding: 2.25rem 2rem;
+  text-align: center;
+  background-color: var(--ui-surface);
+  border: 1px solid var(--ui-border);
+  border-radius: var(--ui-radius-card, 10px);
+  box-shadow: var(--ui-shadow-card);
+}
+
+.ui-status-eyebrow {
+  font-size: 0.72rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--ui-text-muted);
+  margin-bottom: 0.5rem;
+}
+
+.ui-status-title {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: -0.015em;
+  color: var(--ui-text);
+  margin: 0 0 0.5rem;
+}
+
+.ui-status-desc {
+  font-size: 0.85rem;
+  color: var(--ui-text-muted);
+  line-height: 1.55;
+  margin: 0 0 1.5rem;
+}

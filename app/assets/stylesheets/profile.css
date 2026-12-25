@@ -6,28 +6,31 @@
 
 .profile-edit-page,
 .profile-delete-modal {
-  --pe-text: #1e293b;
-  --pe-text-muted: #64748b;
-  --pe-border: #e5e7eb;
-  --pe-surface: var(--card-bg, #ffffff);
-  --pe-surface-subtle: #f8fafc;
-  --pe-accent: var(--main-color, #00aeff);
-  --pe-accent-hover: #0095db;
+  font-family: var(--ui-font-sans, Inter, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif);
+  --pe-text: var(--ui-text, #0f172a);
+  --pe-text-muted: var(--ui-text-muted, #64748b);
+  --pe-border: var(--ui-border, rgba(15, 23, 42, 0.1));
+  --pe-surface: var(--ui-surface, #ffffff);
+  --pe-surface-subtle: var(--ui-surface-subtle, #f8fafc);
+  --pe-accent: var(--ui-accent, #0084ff);
+  --pe-accent-hover: var(--ui-accent-hover, #0073e6);
   --pe-danger: #dc2626;
   --pe-danger-hover: #b91c1c;
 }
 
 .profile-edit-page {
-  padding: 2rem 1.25rem 5rem;
+  padding: 1.5rem 1.25rem 4.5rem;
 }
 
 [data-theme="dark"] .profile-edit-page,
 [data-theme="dark"] .profile-delete-modal {
-  --pe-text: var(--text-main, #f1f5f9);
-  --pe-text-muted: var(--text-muted, #94a3b8);
-  --pe-border: var(--border-color, #334155);
-  --pe-surface: var(--card-bg, #212529);
-  --pe-surface-subtle: var(--bg-secondary, #2c3034);
+  --pe-text: var(--ui-text, #f1f5f9);
+  --pe-text-muted: var(--ui-text-muted, #94a3b8);
+  --pe-border: var(--ui-border, rgba(255, 255, 255, 0.09));
+  --pe-surface: var(--ui-surface, #212529);
+  --pe-surface-subtle: var(--ui-surface-subtle, #25292d);
+  --pe-accent: var(--ui-accent, #2e9aff);
+  --pe-accent-hover: var(--ui-accent-hover, #4ea9ff);
   --pe-danger: #f87171;
   --pe-danger-hover: #ef4444;
 }
@@ -41,9 +44,9 @@
 .profile-edit-sheet {
   background: var(--pe-surface);
   border: 1px solid var(--pe-border);
-  border-radius: 12px;
-  padding: 2.25rem 2.5rem;
-  box-shadow: none;
+  border-radius: var(--ui-radius-card, 10px);
+  padding: 2rem 2.25rem;
+  box-shadow: var(--ui-shadow-card, 0 1px 2px rgba(15, 23, 42, 0.04));
 }
 
 /* Page Header */

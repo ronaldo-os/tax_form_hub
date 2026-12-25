@@ -7,16 +7,18 @@
 %>
 <% content_for :page_title, "Price Adjustment Details" %>
 
-<div class="container mt-5">
+<div class="container px-3 px-md-4 py-4">
+  <div class="ui-page-shell ui-page-shell--medium">
   <div id="price_adjustments_skeleton">
     <%= render "price_adjustments/skeleton" %>
   </div>
 
   <div id="price_adjustments_content" style="display: none;">
-  <div class="d-flex justify-content-between mt-5 mb-3">
+  <div class="ui-top-bar">
     <div>
-      <%= link_to session[:price_adjustment_back_url] || subscriptions_path(tab: @price_adjustment.purchase? ? 'purchases' : 'sales'), class: "btn btn-back rounded-pill px-4 py-2 fw-semibold d-inline-flex align-items-center gap-2", data: { behavior: "back-button" } do %>
-        <i class="fa-solid fa-arrow-left"></i> Back
+      <%= link_to session[:price_adjustment_back_url] || subscriptions_path(tab: @price_adjustment.purchase? ? 'purchases' : 'sales'), class: "btn btn-back btn-sm d-inline-flex align-items-center", data: { behavior: "back-button" } do %>
+        <i class="fa-solid fa-arrow-left"></i>
+        <span>Back</span>
       <% end %>
     </div>
   </div>
@@ -29,99 +31,108 @@
     amount_display = @adj['unit'] == '%' ? "#{amount_val}%" : number_to_currency(amount_val, unit: unit_val)
     counterparty_name = @price_adjustment.purchase? ? (@price_adjustment.sale_from&.name || "Unknown Supplier") : (@price_adjustment.recipient_company&.name || "Unknown Company")
     counterparty_prefix = @price_adjustment.purchase? ? "From" : "For"
+    wrapper = @wrapper || PriceAdjustmentItemWrapper.new(@price_adjustment, @adj, @item_index || 0)
+    is_active = wrapper.subscription_active?
+    is_cancelled = wrapper.subscription_cancelled?
+    status_class = is_active ? 'ui-badge--success' : (is_cancelled ? 'ui-badge--danger' : 'ui-badge--neutral')
+    status_text = is_active ? 'Active' : (is_cancelled ? 'Cancelled' : 'Finished')
   %>
 
-  <div class="row">
+  <div class="row g-4">
     <div class="col-lg-8">
-      <div class="card shadow-sm border-0 rounded-3 mb-4">
-        <div class="card-header border-bottom-0 pt-4 pb-3 px-4">
-          <h5 class="mb-0 fw-bold">Price Adjustment Overview</h5>
-          <p class="text-muted mt-2 mb-0"><%= counterparty_prefix %> <%= counterparty_name %></p>
+      <div class="card mb-4">
+        <div class="ui-card-header">
+          <div>
+            <h5 class="ui-card-title">Price Adjustment Overview</h5>
+            <p class="ui-card-subtitle mt-0.5"><%= counterparty_prefix %> <span class="fw-medium text-main"><%= counterparty_name %></span></p>
+          </div>
+          <span class="ui-badge <%= status_class %>"><%= status_text %></span>
         </div>
-        <div class="card-body px-4 py-4">
-          <div class="row g-4">
-            <div class="col-sm-6 col-md-4">
-              <div class="text-muted small fw-semibold text-uppercase mb-1">Status</div>
-              <% 
-                wrapper = @wrapper || PriceAdjustmentItemWrapper.new(@price_adjustment, @adj, @item_index || 0)
-                is_active = wrapper.subscription_active?
-                is_cancelled = wrapper.subscription_cancelled?
-                status_class = is_active ? 'bg-success' : (is_cancelled ? 'bg-danger' : 'bg-secondary')
-                status_text = is_active ? 'Active' : (is_cancelled ? 'Cancelled' : 'Finished')
-              %>
-              <span class="badge <%= status_class %> fs-6 px-3 py-2">
-                <%= status_text %>
-              </span>
-            </div>
-            
-            <div class="col-sm-6 col-md-4">
-              <div class="text-muted small fw-semibold text-uppercase mb-1">Type</div>
-              <div class="fs-5 fw-medium">
-                <span class="badge bg-info text-dark"><%= type_label %></span>
+        <div class="card-body p-3 p-md-4">
+          <div class="row g-3">
+            <div class="col-6 col-md-4">
+              <div class="overview-stat-tile p-3 h-100">
+                <div class="text-muted small fw-medium mb-1">Type</div>
+                <div><span class="ui-badge ui-badge--info"><%= type_label %></span></div>
               </div>
             </div>
 
-            <div class="col-sm-6 col-md-4">
-              <div class="text-muted small fw-semibold text-uppercase mb-1">Billing Cycle</div>
-              <div class="fs-5 fw-medium"><%= @cycle.capitalize %></div>
-            </div>
-
-            <div class="col-sm-6 col-md-4">
-              <div class="text-muted small fw-semibold text-uppercase mb-1">Amount</div>
-              <div class="fs-5 fw-medium text-primary">
-                <%= amount_display %>
-                <small class="text-muted fs-6">/ <%= @cycle %></small>
+            <div class="col-6 col-md-4">
+              <div class="overview-stat-tile p-3 h-100">
+                <div class="text-muted small fw-medium mb-1">Billing Cycle</div>
+                <div class="fs-6 fw-semibold text-main"><%= @cycle.capitalize %></div>
               </div>
             </div>
 
-            <div class="col-sm-6 col-md-4">
-              <div class="text-muted small fw-semibold text-uppercase mb-1">Start Date</div>
-              <div class="fs-5 fw-medium">
-                <%= @adj['charge_start_date'].present? ? Date.parse(@adj['charge_start_date']).strftime("%b %d, %Y") : "N/A" %>
+            <div class="col-6 col-md-4">
+              <div class="overview-stat-tile p-3 h-100">
+                <div class="text-muted small fw-medium mb-1">Amount</div>
+                <div class="fs-6 fw-semibold text-primary tabular-nums">
+                  <%= amount_display %>
+                  <small class="text-muted fw-normal fs-7">/<%= @cycle %></small>
+                </div>
               </div>
             </div>
 
-            <div class="col-sm-6 col-md-4">
-              <div class="text-muted small fw-semibold text-uppercase mb-1">End Date</div>
-              <div class="fs-5 fw-medium">
-                <%= @adj['charge_end_date'].present? ? Date.parse(@adj['charge_end_date']).strftime("%b %d, %Y") : "Indefinite" %>
+            <div class="col-6 col-md-4">
+              <div class="overview-stat-tile p-3 h-100">
+                <div class="text-muted small fw-medium mb-1">Start Date</div>
+                <div class="fs-6 fw-semibold text-main tabular-nums">
+                  <%= @adj['charge_start_date'].present? ? Date.parse(@adj['charge_start_date']).strftime("%b %d, %Y") : "N/A" %>
+                </div>
               </div>
             </div>
 
-            <div class="col-sm-6 col-md-4">
-              <div class="text-muted small fw-semibold text-uppercase mb-1">Next Invoice</div>
-              <div class="fs-5 fw-medium">
-                <% if is_active && @upcoming_invoice_date %>
-                  <%= @upcoming_invoice_date.strftime("%b %d, %Y") %>
-                <% else %>
-                  <span class="text-muted">-</span>
-                <% end %>
+            <div class="col-6 col-md-4">
+              <div class="overview-stat-tile p-3 h-100">
+                <div class="text-muted small fw-medium mb-1">End Date</div>
+                <div class="fs-6 fw-semibold text-main tabular-nums">
+                  <%= @adj['charge_end_date'].present? ? Date.parse(@adj['charge_end_date']).strftime("%b %d, %Y") : "Indefinite" %>
+                </div>
+              </div>
+            </div>
+
+            <div class="col-6 col-md-4">
+              <div class="overview-stat-tile p-3 h-100">
+                <div class="text-muted small fw-medium mb-1">Next Invoice</div>
+                <div class="fs-6 fw-semibold text-main tabular-nums">
+                  <% if is_active && @upcoming_invoice_date %>
+                    <%= @upcoming_invoice_date.strftime("%b %d, %Y") %>
+                  <% else %>
+                    <span class="text-muted">-</span>
+                  <% end %>
+                </div>
               </div>
             </div>
             
             <div class="col-12">
-              <div class="text-muted small fw-semibold text-uppercase mb-1">Description</div>
-              <div class="p-3 border rounded-3">
-                <%= description %>
+              <div class="overview-stat-tile p-3">
+                <div class="text-muted small fw-medium mb-1">Description</div>
+                <div class="text-main small">
+                  <%= description %>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </div>
 
-      <div class="card shadow-sm border-0 rounded-3">
-        <div class="card-header border-bottom-0 pt-4 pb-3 px-4 d-flex justify-content-between align-items-center">
-          <h5 class="mb-0 fw-bold">Generated Invoices</h5>
+      <div class="card">
+        <div class="ui-card-header">
+          <h5 class="ui-card-title">Generated Invoices</h5>
         </div>
         <div class="card-body p-0">
           <% if @invoices.empty? %>
-            <div class="p-5 text-center text-muted">
-              <i class="fa-solid fa-file-invoice fa-3x mb-3 opacity-50"></i>
-              <p class="mb-0 fs-5">No sub-invoices generated yet.</p>
+            <div class="ui-empty-state">
+              <div class="ui-empty-icon" aria-hidden="true">
+                <i class="fa-solid fa-file-invoice"></i>
+              </div>
+              <h2 class="ui-empty-title">No sub-invoices generated yet</h2>
+              <p class="ui-empty-copy mb-0">Recurring invoices associated with this price adjustment will appear here once generated.</p>
             </div>
           <% else %>
             <div class="table-responsive">
-              <table class="table table-hover align-middle mb-0">
+              <table class="table table-hover table-compact align-middle mb-0">
                 <thead class="table-light">
                   <tr>
                     <th class="ps-4">Invoice #</th>
@@ -134,26 +145,25 @@
                 <tbody>
                   <% @invoices.each do |invoice| %>
                     <tr>
-                      <td class="ps-4 fw-medium">
+                      <td class="ps-4 fw-medium tabular-nums">
                         <%= link_to invoice.invoice_number, invoice_path(invoice), class: "text-decoration-none", target: "_blank" %>
                       </td>
-                      <td><%= invoice.issue_date&.strftime("%b %d, %Y") %></td>
+                      <td class="tabular-nums"><%= invoice.issue_date&.strftime("%b %d, %Y") %></td>
                       <td>
-                        <% status_class = case invoice.status
-                           when 'paid' then 'bg-success'
-                           when 'draft' then 'bg-secondary'
-                           when 'approved' then 'bg-primary'
-                           when 'sent' then 'bg-info'
-                           when 'overdue' then 'bg-danger'
-                           else 'bg-secondary'
+                        <% inv_badge = case invoice.status
+                           when 'paid', 'approved' then 'ui-badge--success'
+                           when 'sent' then 'ui-badge--info'
+                           when 'partially_paid' then 'ui-badge--warning'
+                           when 'overdue', 'rejected' then 'ui-badge--danger'
+                           else 'ui-badge--neutral'
                            end %>
-                        <span class="badge <%= status_class %>"><%= invoice.status.capitalize %></span>
+                        <span class="ui-badge <%= inv_badge %>"><%= invoice.status.humanize %></span>
                       </td>
-                      <td class="text-end fw-semibold">
+                      <td class="text-end fw-semibold tabular-nums">
                         <%= number_to_currency(invoice.grand_total, unit: invoice.currency + ' ') %>
                       </td>
                       <td class="pe-4 text-end">
-                        <%= link_to "View", invoice_path(invoice), class: "btn btn-sm btn-outline-secondary", target: "_blank" %>
+                        <%= link_to "View", invoice_path(invoice), class: "btn btn-outline-secondary ui-btn-compact", target: "_blank" %>
                       </td>
                     </tr>
                   <% end %>
@@ -165,31 +175,32 @@
       </div>
     </div>
 
-    <div class="col-lg-4 mt-4 mt-lg-0">
-      <div class="card shadow-sm border-0 rounded-3">
-        <div class="card-header border-bottom-0 pt-4 pb-3 px-4">
-          <h5 class="mb-0 fw-bold">Contract Details</h5>
+    <div class="col-lg-4">
+      <div class="card">
+        <div class="ui-card-header">
+          <h5 class="ui-card-title">Contract Details</h5>
         </div>
-        <div class="card-body px-4 py-4">
+        <div class="card-body p-3 p-md-4">
           <ul class="list-unstyled mb-0">
-            <li class="d-flex justify-content-between mb-3">
+            <li class="d-flex justify-content-between mb-3 small">
               <span class="text-muted">Original Invoice #</span>
-              <span class="fw-medium">
+              <span class="fw-medium tabular-nums">
                 <%= link_to @price_adjustment.invoice_number, invoice_path(@price_adjustment) %>
               </span>
             </li>
-            <li class="d-flex justify-content-between mb-3">
+            <li class="d-flex justify-content-between mb-3 small">
               <span class="text-muted">Total Cycles Created</span>
-              <span class="fw-medium"><%= @price_adjustment.recurring_sub_invoices.count %></span>
+              <span class="fw-medium tabular-nums"><%= @price_adjustment.recurring_sub_invoices.count %></span>
             </li>
-            <li class="d-flex justify-content-between mb-3">
+            <li class="d-flex justify-content-between small">
               <span class="text-muted">Contract Created On</span>
-              <span class="fw-medium"><%= @price_adjustment.created_at.strftime("%b %d, %Y") %></span>
+              <span class="fw-medium tabular-nums"><%= @price_adjustment.created_at.strftime("%b %d, %Y") %></span>
             </li>
           </ul>
         </div>
       </div>
     </div>
+  </div>
   </div>
   </div>
 </div>

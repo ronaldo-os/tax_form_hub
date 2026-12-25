@@ -3,19 +3,22 @@
   <%= stylesheet_link_tag "invoices", media: "all" %>
 <% end %>
 
-<div class="locations-page container-fluid px-2 px-sm-3 px-md-4 py-2.5">
+<div class="locations-page container px-3 px-md-4 py-4">
   <div id="locations_skeleton">
     <%= render "locations/skeleton" %>
   </div>
 
   <div id="locations_content" style="display: none;">
-  <div class="d-flex justify-content-between align-items-center mb-3 mt-3">
+  <div class="ui-top-bar">
+    <div class="ui-top-meta tabular-nums">
+      <span><%= @locations.size %> <%= @locations.size == 1 ? "location" : "locations" %></span>
+    </div>
     <div class="dropdown ms-auto">
-      <button class="btn btn-primary btn-sm dropdown-toggle d-inline-flex align-items-center justify-content-center gap-2" type="button" id="addLocationDropdown" data-bs-toggle="dropdown" aria-expanded="false">
-        <i class="fa-solid fa-plus me-1.5"></i>
+      <button class="btn btn-primary btn-sm dropdown-toggle d-inline-flex align-items-center justify-content-center" type="button" id="addLocationDropdown" data-bs-toggle="dropdown" aria-expanded="false">
+        <i class="fa-solid fa-plus"></i>
         <span>Add a new location</span>
       </button>
-      <ul class="dropdown-menu dropdown-menu-end shadow-sm border-0" aria-labelledby="addLocationDropdown">
+      <ul class="dropdown-menu dropdown-menu-end" aria-labelledby="addLocationDropdown">
         <li><a class="dropdown-item location-option" href="#" data-location-type="Ship From" data-bs-toggle="modal" data-bs-target="#locationModal">Ship From</a></li>
         <li><a class="dropdown-item location-option" href="#" data-location-type="Remit To" data-bs-toggle="modal" data-bs-target="#locationModal">Remit To</a></li>
         <li><a class="dropdown-item location-option" href="#" data-location-type="Tax Representative" data-bs-toggle="modal" data-bs-target="#locationModal">Tax Representative</a></li>
@@ -25,7 +28,7 @@
 
 
   <!-- Bulk Action Bar -->
-  <div class="card border-0 rounded-3 mb-3 d-none locations-bulk-bar shadow-sm" id="bulk_action_bar_location_table">
+  <div class="card mb-3 d-none locations-bulk-bar" id="bulk_action_bar_location_table">
     <div class="card-body py-2 px-3">
       <%= form_with url: bulk_action_locations_path, method: :post, class: "bulk-locations-form", id: "bulk_form_location_table" do |f| %>
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -36,13 +39,13 @@
                 Select All
               </label>
             </div>
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 fs-8 fw-semibold selected-count-badge">
+            <span class="ui-badge ui-badge--info selected-count-badge tabular-nums">
               <span class="selected-count">0</span> selected
             </span>
           </div>
 
           <div class="d-flex gap-2 flex-wrap flex-sm-nowrap justify-content-end align-items-center">
-            <button type="submit" name="bulk_action" value="destroy" class="btn btn-danger btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 bulk-action-btn" data-turbo-confirm="Are you sure you want to delete the selected locations?">
+            <button type="submit" name="bulk_action" value="destroy" class="btn btn-danger btn-sm d-inline-flex align-items-center gap-1.5 bulk-action-btn" data-turbo-confirm="Are you sure you want to delete the selected locations?">
               <i class="fa-solid fa-trash"></i>
               <span>Delete</span>
             </button>
@@ -56,7 +59,7 @@
     </div>
   </div>
 
-  <div class="card shadow-sm border-0 rounded-3">
+  <div class="card">
     <div class="card-body p-2.5">
       <table class="table table-hover table_text_centered align-middle table-compact nowrap w-100" id="location-table">
         <thead class="table-light">
@@ -145,14 +148,14 @@
 
 <div class="modal fade" id="locationModal" tabindex="-1" aria-labelledby="locationModalLabel" aria-hidden="true">
   <div class="modal-dialog modal-md modal-dialog-centered modal-dialog-scrollable">
-    <div class="modal-content shadow-md border-0 rounded-4">
-      <div class="modal-header border-0">
-        <h4 class="modal-title fw-bold" id="locationModalLabel">Add Location</h4>
+    <div class="modal-content">
+      <div class="modal-header">
+        <h4 class="modal-title" id="locationModalLabel">Add Location</h4>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
       </div>
 
       <%= form_with model: Location.new, url: locations_path, local: true do |f| %>
-        <div class="modal-body p-4 pt-0 pb-2">
+        <div class="modal-body p-4 pb-3">
           <%= f.hidden_field :location_type, id: "modal_location_type" %>
 
           <div class="row g-3">
@@ -210,9 +213,9 @@
           </div>
         </div>
 
-        <div class="modal-footer border-0 d-flex justify-content-end gap-2 p-3">
-          <button type="button" class="btn btn-back px-4" data-bs-dismiss="modal">Cancel</button>
-          <%= f.submit "Save Location", class: "btn btn-primary px-4" %>
+        <div class="modal-footer d-flex justify-content-end gap-2">
+          <button type="button" class="btn btn-back btn-sm px-3" data-bs-dismiss="modal">Cancel</button>
+          <%= f.submit "Save Location", class: "btn btn-primary btn-sm px-3" %>
         </div>
       <% end %>
     </div>

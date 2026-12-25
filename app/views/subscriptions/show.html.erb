@@ -8,16 +8,17 @@
   <%= stylesheet_link_tag "invoices", media: "all" %>
 <% end %>
 
-<div class="subscriptions-page container py-2 py-md-4">
+<div class="subscriptions-page container px-3 px-md-4 py-4">
+  <div class="ui-page-shell ui-page-shell--medium">
   <div id="subscription_show_skeleton">
     <%= render "subscriptions/show_skeleton" %>
   </div>
 
   <div id="subscription_show_content" style="display: none;">
-  <div class="d-flex justify-content-between align-items-center mb-4">
+  <div class="ui-top-bar">
     <div>
-      <%= link_to session[:subscription_back_url] || subscriptions_path(tab: @subscription.purchase? ? 'purchases' : 'sales'), class: "btn btn-back btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-2", data: { behavior: "back-button" } do %>
-        <i class="fa-solid fa-arrow-left me-1.5"></i>
+      <%= link_to session[:subscription_back_url] || subscriptions_path(tab: @subscription.purchase? ? 'purchases' : 'sales'), class: "btn btn-back btn-sm d-inline-flex align-items-center", data: { behavior: "back-button" } do %>
+        <i class="fa-solid fa-arrow-left"></i>
         <span>Back</span>
       <% end %>
     </div>
@@ -25,29 +26,29 @@
 
   <% primary_item = @subscription.primary_recurring_item || {} %>
 
-  <div class="row">
+  <div class="row g-4">
     <div class="col-lg-8">
       <% if @subscription.invoice_info.is_a?(Hash) && (recurring_err = @subscription.invoice_info['recurring_generation_error']) %>
-        <div class="alert alert-danger border-0 shadow-sm rounded-4 p-4 mb-4" role="alert">
+        <div class="alert alert-danger rounded-3 p-3 mb-3" role="alert">
           <div class="d-flex flex-column flex-sm-row align-items-sm-center justify-content-between gap-3">
             <div class="d-flex align-items-start gap-3">
-              <div class="p-2 bg-danger text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 40px; height: 40px; min-width: 40px;">
-                <i class="fa-solid fa-triangle-exclamation fs-5"></i>
+              <div class="p-2 bg-danger text-white rounded-circle d-flex align-items-center justify-content-center" style="width: 36px; height: 36px; min-width: 36px;">
+                <i class="fa-solid fa-triangle-exclamation"></i>
               </div>
               <div>
-                <h5 class="alert-heading fw-bold mb-1 text-danger">Recurring Invoice Generation Failed</h5>
+                <h5 class="alert-heading fw-semibold mb-1 text-danger" style="font-size: 0.9rem;">Recurring Invoice Generation Failed</h5>
                 <p class="mb-1 text-danger-emphasis small">
                   <%= recurring_err['message'].presence || "An unexpected error occurred during background recurring invoice generation." %>
                 </p>
                 <% if recurring_err['failed_at'].present? %>
-                  <div class="text-muted small">
+                  <div class="text-muted small tabular-nums">
                     <i class="fa-regular fa-clock me-1"></i> Failed on: <%= (Time.parse(recurring_err['failed_at']) rescue nil)&.strftime("%b %d, %Y at %I:%M %p") || recurring_err['failed_at'] %>
                   </div>
                 <% end %>
               </div>
             </div>
             <div>
-              <%= button_to retry_invoicing_subscription_path(@subscription), method: :post, class: "btn btn-danger rounded-pill px-3 py-2 fw-semibold d-inline-flex align-items-center gap-2 text-nowrap shadow-sm" do %>
+              <%= button_to retry_invoicing_subscription_path(@subscription), method: :post, class: "btn btn-danger btn-sm d-inline-flex align-items-center text-nowrap" do %>
                 <i class="fa-solid fa-rotate-right"></i>
                 <span>Retry Generation</span>
               <% end %>
@@ -56,50 +57,48 @@
         </div>
       <% end %>
 
-      <div class="card shadow-sm border-0 rounded-4 mb-4">
-        <div class="card-header bg-transparent border-bottom-0 pt-4 pb-2 px-4">
-          <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-            <div>
-              <h5 class="mb-1 fw-bold">Subscription Overview</h5>
-              <% if @subscription.purchase? %>
-                <p class="text-muted small mb-0">From <span class="fw-semibold text-main"><%= @subscription.sale_from&.name || "Unknown Supplier" %></span></p>
-              <% else %>
-                <p class="text-muted small mb-0">For <span class="fw-semibold text-main"><%= @subscription.recipient_company&.name || "Unknown Company" %></span></p>
+      <div class="card mb-4">
+        <div class="ui-card-header">
+          <div>
+            <h5 class="ui-card-title">Subscription Overview</h5>
+            <% if @subscription.purchase? %>
+              <p class="ui-card-subtitle mt-0.5">From <span class="fw-medium text-main"><%= @subscription.sale_from&.name || "Unknown Supplier" %></span></p>
+            <% else %>
+              <p class="ui-card-subtitle mt-0.5">For <span class="fw-medium text-main"><%= @subscription.recipient_company&.name || "Unknown Company" %></span></p>
+            <% end %>
+          </div>
+          <% is_active = @wrapper ? @wrapper.subscription_active? : @subscription.subscription_active? %>
+          <% is_cancelled = @wrapper ? @wrapper.subscription_cancelled? : @subscription.subscription_cancelled? %>
+          <% status_class = is_active ? 'ui-badge--success' : (is_cancelled ? 'ui-badge--danger' : 'ui-badge--neutral') %>
+          <% status_text = is_active ? 'Active' : (is_cancelled ? 'Cancelled' : 'Finished') %>
+          <div class="d-flex align-items-center gap-2">
+            <% if is_active && @subscription.subscription_due_for_billing?(Date.current) && !recurring_err %>
+              <%= button_to retry_invoicing_subscription_path(@subscription), method: :post, class: "btn btn-outline-primary btn-sm d-inline-flex align-items-center" do %>
+                <i class="fa-solid fa-play small"></i>
+                <span>Generate Due Invoice</span>
               <% end %>
-            </div>
-            <% is_active = @wrapper ? @wrapper.subscription_active? : @subscription.subscription_active? %>
-            <% is_cancelled = @wrapper ? @wrapper.subscription_cancelled? : @subscription.subscription_cancelled? %>
-            <% status_class = is_active ? 'bg-success-subtle text-success' : (is_cancelled ? 'bg-danger-subtle text-danger' : 'bg-secondary-subtle text-secondary') %>
-            <% status_text = is_active ? 'Active' : (is_cancelled ? 'Cancelled' : 'Finished') %>
-            <div class="d-flex align-items-center gap-2">
-              <% if is_active && @subscription.subscription_due_for_billing?(Date.current) && !recurring_err %>
-                <%= button_to retry_invoicing_subscription_path(@subscription), method: :post, class: "btn btn-outline-primary btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 shadow-sm" do %>
-                  <i class="fa-solid fa-play small"></i>
-                  <span>Generate Due Invoice</span>
-                <% end %>
-              <% end %>
-              <span class="badge <%= status_class %> fs-6 px-3 py-2 rounded-pill fw-semibold">
-                <i class="fa-solid fa-circle me-1 small" style="font-size: 0.6rem;"></i> <%= status_text %>
-              </span>
-            </div>
+            <% end %>
+            <span class="ui-badge <%= status_class %>">
+              <%= status_text %>
+            </span>
           </div>
         </div>
-        <div class="card-body px-4 pb-4 pt-3">
+        <div class="card-body p-3 p-md-4">
           <div class="row g-3">
             <div class="col-6 col-md-4">
               <div class="overview-stat-tile p-3 h-100">
                 <div class="text-muted small fw-medium mb-1">Billing Cycle</div>
-                <div class="fs-6 fw-bold text-main"><%= (primary_item[:cycle] || 'monthly').capitalize %></div>
+                <div class="fs-6 fw-semibold text-main"><%= (primary_item[:cycle] || 'monthly').capitalize %></div>
               </div>
             </div>
 
             <div class="col-6 col-md-4">
               <div class="overview-stat-tile p-3 h-100">
                 <div class="text-muted small fw-medium mb-1">Recurring Amount</div>
-                <div class="fs-6 fw-bold text-primary">
+                <div class="fs-6 fw-semibold text-primary tabular-nums">
                   <% amount_to_show = @wrapper ? @wrapper.total_amount : @subscription.grand_total %>
                   <%= number_to_currency(amount_to_show, unit: @subscription.currency + ' ') %>
-                  <small class="text-muted font-normal fs-7">/<%= (primary_item[:cycle] || 'monthly').first(3) %></small>
+                  <small class="text-muted fw-normal fs-7">/<%= (primary_item[:cycle] || 'monthly').first(3) %></small>
                 </div>
               </div>
             </div>
@@ -107,7 +106,7 @@
             <div class="col-6 col-md-4">
               <div class="overview-stat-tile p-3 h-100">
                 <div class="text-muted small fw-medium mb-1">Start Date</div>
-                <div class="fs-6 fw-semibold text-main">
+                <div class="fs-6 fw-semibold text-main tabular-nums">
                   <%= primary_item[:start_date] ? Date.parse(primary_item[:start_date]).strftime("%b %d, %Y") : "N/A" %>
                 </div>
               </div>
@@ -116,7 +115,7 @@
             <div class="col-6 col-md-4">
               <div class="overview-stat-tile p-3 h-100">
                 <div class="text-muted small fw-medium mb-1">End Date</div>
-                <div class="fs-6 fw-semibold text-main">
+                <div class="fs-6 fw-semibold text-main tabular-nums">
                   <%= primary_item[:end_date] ? Date.parse(primary_item[:end_date]).strftime("%b %d, %Y") : "Indefinite" %>
                 </div>
               </div>
@@ -125,7 +124,7 @@
             <div class="col-12 col-md-8">
               <div class="overview-stat-tile p-3 h-100">
                 <div class="text-muted small fw-medium mb-1">Next Invoice Date</div>
-                <div class="fs-6 fw-semibold text-main">
+                <div class="fs-6 fw-semibold text-main tabular-nums">
                   <% if is_active && @upcoming_invoice_date %>
                     <i class="fa-regular fa-calendar-check text-primary me-1"></i> <%= @upcoming_invoice_date.strftime("%b %d, %Y") %>
                   <% else %>
@@ -147,10 +146,12 @@
         </div>
       </div>
 
-      <div class="card shadow-sm border-0 rounded-4 mb-4">
-        <div class="card-header bg-transparent border-bottom-0 pt-4 pb-2 px-4">
-          <h5 class="mb-1 fw-bold">Price Adjustments Overview</h5>
-          <p class="text-muted small mb-0">Track upcoming and recently generated mid-cycle subscription changes for this invoice.</p>
+      <div class="card mb-4">
+        <div class="ui-card-header">
+          <div>
+            <h5 class="ui-card-title">Price Adjustments Overview</h5>
+            <p class="ui-card-subtitle mt-0.5">Track upcoming and recently generated mid-cycle subscription changes for this invoice.</p>
+          </div>
         </div>
         <div class="card-body p-0 p-md-2">
           <% if @mid_cycle_pending_items.empty? && @generated_mid_cycle_invoices.empty? && @mid_cycle_generated_items.empty? %>
@@ -342,55 +343,58 @@
         </div>
       </div>
 
-      <div class="card shadow-sm border-0 rounded-3">
-        <div class="card-header border-bottom-0 py-2.5 px-3.5 d-flex justify-content-between align-items-center">
+      <div class="card">
+        <div class="ui-card-header">
           <div class="d-flex align-items-center gap-2">
-            <h5 class="mb-0 fw-bold">Generated Invoices</h5>
-            <span class="badge bg-secondary-subtle text-secondary rounded-pill fw-semibold"><%= @invoices.size %></span>
+            <h5 class="ui-card-title">Generated Invoices</h5>
+            <span class="ui-badge ui-badge--neutral tabular-nums"><%= @invoices.size %></span>
           </div>
         </div>
         <div class="card-body p-0">
           <% if @invoices.empty? %>
-            <div class="p-4 text-center text-muted">
-              <i class="fa-solid fa-file-invoice fa-2x mb-2 opacity-50"></i>
-              <p class="mb-0 small">No sub-invoices generated yet.</p>
+            <div class="ui-empty-state">
+              <div class="ui-empty-icon" aria-hidden="true">
+                <i class="fa-solid fa-file-invoice"></i>
+              </div>
+              <h2 class="ui-empty-title">No sub-invoices generated yet</h2>
+              <p class="ui-empty-copy mb-0">Generated subscription invoices will appear here automatically.</p>
             </div>
           <% else %>
-            <div class="table-responsive p-2.5 pt-0">
+            <div class="table-responsive">
               <table class="table table-hover align-middle table-compact generated-invoices-table w-100 mb-0">
                 <thead class="table-light">
                   <tr>
-                    <th>Invoice #</th>
+                    <th class="ps-3">Invoice #</th>
                     <th>Issue Date</th>
                     <th>Status</th>
                     <th class="text-end">Amount</th>
-                    <th class="text-center">Action</th>
+                    <th class="pe-3 text-center">Action</th>
                   </tr>
                 </thead>
                 <tbody>
                   <% @invoices.each do |invoice| %>
                     <tr>
-                      <td class="fw-semibold">
+                      <td class="ps-3 fw-semibold tabular-nums">
                         <%= link_to invoice.invoice_number, invoice_path(invoice), class: "text-decoration-none preview-invoice", target: "_blank" %>
                       </td>
-                      <td><%= invoice.issue_date&.strftime("%b %d, %Y") %></td>
+                      <td class="tabular-nums"><%= invoice.issue_date&.strftime("%b %d, %Y") %></td>
                       <td>
                         <% status_class = case invoice.status
-                           when 'paid' then 'status-pill-success'
+                           when 'paid', 'approved' then 'status-pill-success'
                            when 'draft' then 'status-pill-draft'
-                           when 'approved' then 'status-pill-success'
-                           when 'sent' then 'status-pill-sent'
-                           when 'overdue' then 'status-pill-danger'
+                           when 'sent' then 'status-pill-info'
+                           when 'overdue', 'rejected' then 'status-pill-danger'
+                           when 'partially_paid' then 'status-pill-warning'
                            else 'status-pill-draft'
                            end %>
-                        <span class="status-pill <%= status_class %>"><%= invoice.status.capitalize %></span>
+                        <span class="status-pill <%= status_class %>"><%= invoice.status.humanize %></span>
                       </td>
-                      <td class="text-end fw-semibold">
+                      <td class="text-end fw-semibold tabular-nums">
                         <%= number_to_currency(invoice.grand_total, unit: invoice.currency + ' ') %>
                       </td>
-                      <td class="text-center">
-                        <%= link_to invoice_path(invoice), class: "btn btn-xs btn-outline-secondary rounded-pill px-2.5 py-0.5 d-inline-flex align-items-center gap-1", target: "_blank" do %>
-                          <i class="fa-solid fa-arrow-up-right-from-square"></i> View
+                      <td class="pe-3 text-center">
+                        <%= link_to invoice_path(invoice), class: "btn btn-outline-secondary ui-btn-compact d-inline-flex align-items-center gap-1", target: "_blank" do %>
+                          <span>View</span>
                         <% end %>
                       </td>
                     </tr>
@@ -403,31 +407,32 @@
       </div>
     </div>
 
-    <div class="col-lg-4 mt-4 mt-lg-0">
-      <div class="card shadow-sm border-0 rounded-3">
-        <div class="card-header border-bottom-0 pt-4 pb-3 px-4">
-          <h5 class="mb-0 fw-bold">Contract Details</h5>
+    <div class="col-lg-4">
+      <div class="card">
+        <div class="ui-card-header">
+          <h5 class="ui-card-title">Contract Details</h5>
         </div>
-        <div class="card-body px-4 py-4">
+        <div class="card-body p-3 p-md-4">
           <ul class="list-unstyled mb-0">
-            <li class="d-flex justify-content-between mb-3">
+            <li class="d-flex justify-content-between mb-3 small">
               <span class="text-muted">Original Invoice #</span>
-              <span class="fw-medium">
+              <span class="fw-medium tabular-nums">
                 <%= link_to @subscription.invoice_number, invoice_path(@subscription) %>
               </span>
             </li>
-            <li class="d-flex justify-content-between mb-3">
+            <li class="d-flex justify-content-between mb-3 small">
               <span class="text-muted">Total Cycles Created</span>
-              <span class="fw-medium"><%= @subscription.recurring_sub_invoices.count %></span>
+              <span class="fw-medium tabular-nums"><%= @subscription.recurring_sub_invoices.count %></span>
             </li>
-            <li class="d-flex justify-content-between mb-3">
+            <li class="d-flex justify-content-between small">
               <span class="text-muted">Contract Created On</span>
-              <span class="fw-medium"><%= @subscription.created_at.strftime("%b %d, %Y") %></span>
+              <span class="fw-medium tabular-nums"><%= @subscription.created_at.strftime("%b %d, %Y") %></span>
             </li>
           </ul>
         </div>
       </div>
     </div>
+  </div>
   </div>
   </div>
 </div>

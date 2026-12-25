@@ -1,6 +1,7 @@
 <% content_for :page_title, "Notification Center" %>
 
-<div class="notifications-center-page container-fluid px-2 px-sm-3 px-md-4 py-3" data-controller="notifications">
+<div class="notifications-center-page container px-3 px-md-4 py-4" data-controller="notifications">
+  <div class="ui-page-shell ui-page-shell--medium">
   
   <!-- Notifications Skeleton Loader -->
   <div id="notifications_skeleton" class="notifications-skeleton-wrapper">
@@ -8,13 +9,22 @@
   </div>
 
   <div id="notifications_content" class="notifications-content-wrapper" style="display: none;">
-    <!-- Notifications Global Quick Actions -->
+    <!-- Notifications Top Bar (Matches /messages top bar rhythm) -->
   <div class="notifications-header-bar mb-3" id="notifications_header_bar">
     <div class="d-flex gap-2 align-items-center justify-content-between flex-wrap" id="notifications_global_actions">
-      <%= link_to session[:notifications_back_url] || root_path, class: "btn btn-back btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-2 text-nowrap", data: { behavior: "back-button" } do %>
-        <i class="fa-solid fa-arrow-left me-1.5"></i>
-        <span>Back</span>
-      <% end %>
+      <div class="d-flex align-items-center gap-3 flex-wrap">
+        <%= link_to session[:notifications_back_url] || root_path, class: "btn btn-back btn-sm d-inline-flex align-items-center gap-2 text-nowrap", data: { behavior: "back-button" } do %>
+          <i class="fa-solid fa-arrow-left"></i>
+          <span>Back</span>
+        <% end %>
+        <div class="ui-top-meta tabular-nums">
+          <span><%= @total_count %> <%= @total_count == 1 ? "notification" : "notifications" %></span>
+          <% if @unread_count > 0 %>
+            <span class="mx-1">·</span>
+            <span class="fw-semibold text-primary"><%= @unread_count %> unread</span>
+          <% end %>
+        </div>
+      </div>
       <% if @unread_count > 0 %>
         <%= button_to mark_all_as_read_notifications_path(category: @tab),
                       method: :post,
@@ -28,19 +38,19 @@
     </div>
   </div>
 
-  <!-- Metric Overview Cards -->
-  <div class="row g-2 g-sm-3 mb-3 mb-md-4" id="notifications_stat_cards">
+  <!-- Compact Metric Overview Strip -->
+  <div class="row g-2 g-sm-3 mb-3" id="notifications_stat_cards">
     <!-- Total Active -->
     <div class="col-6 col-md-3">
       <%= link_to notifications_path(tab: "all"), class: "text-decoration-none" do %>
-        <div class="card stat-widget-card border-0 rounded-3 p-2.5 p-sm-3 h-100 <%= 'shadow-sm active-stat-card' if @tab == 'all' && @status == 'all' %>">
-          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+        <div class="card stat-widget-card p-2.5 p-sm-3 h-100 <%= 'active-stat-card' if @tab == 'all' && @status == 'all' %>">
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
             <span class="fs-8 fw-semibold text-muted text-uppercase text-truncate text-nowrap stat-widget-title">All</span>
-            <div class="stat-widget-icon bg-primary-subtle text-primary rounded-circle flex-shrink-0">
+            <div class="stat-widget-icon flex-shrink-0">
               <i class="fa-solid fa-layer-group"></i>
             </div>
           </div>
-          <h3 class="fs-4 fw-bold text-main mb-0" id="stat_total_count"><%= @total_count %></h3>
+          <h3 class="fs-5 fw-semibold text-main tabular-nums mb-0" id="stat_total_count"><%= @total_count %></h3>
         </div>
       <% end %>
     </div>
@@ -48,17 +58,17 @@
     <!-- Unread -->
     <div class="col-6 col-md-3">
       <%= link_to notifications_path(tab: @tab, status: "unread"), class: "text-decoration-none" do %>
-        <div class="card stat-widget-card border-0 rounded-3 p-2.5 p-sm-3 h-100 <%= 'shadow-sm active-stat-card' if @status == 'unread' %>">
-          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+        <div class="card stat-widget-card p-2.5 p-sm-3 h-100 <%= 'active-stat-card' if @status == 'unread' %>">
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
             <span class="fs-8 fw-semibold text-muted text-uppercase text-truncate text-nowrap stat-widget-title">Unread</span>
-            <div class="stat-widget-icon bg-info-subtle text-info rounded-circle flex-shrink-0">
+            <div class="stat-widget-icon flex-shrink-0">
               <i class="fa-solid fa-envelope-open-text"></i>
             </div>
           </div>
           <div class="d-flex align-items-center gap-2">
-            <h3 class="fs-4 fw-bold text-main mb-0" id="stat_unread_count"><%= @unread_count %></h3>
+            <h3 class="fs-5 fw-semibold text-main tabular-nums mb-0" id="stat_unread_count"><%= @unread_count %></h3>
             <% if @unread_count > 0 %>
-              <span class="badge bg-primary text-white rounded-pill px-2 py-0.5 fs-9 fw-semibold ms-1">New</span>
+              <span class="ui-badge ui-badge--info">New</span>
             <% end %>
           </div>
         </div>
@@ -68,17 +78,17 @@
     <!-- Invoices & Quotes -->
     <div class="col-6 col-md-3">
       <%= link_to notifications_path(tab: "invoices"), class: "text-decoration-none" do %>
-        <div class="card stat-widget-card border-0 rounded-3 p-2.5 p-sm-3 h-100 <%= 'shadow-sm active-stat-card' if @tab == 'invoices' %>">
-          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+        <div class="card stat-widget-card p-2.5 p-sm-3 h-100 <%= 'active-stat-card' if @tab == 'invoices' %>">
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
             <span class="fs-8 fw-semibold text-muted text-uppercase text-truncate text-nowrap stat-widget-title">
-              <span class="d-none d-sm-inline text-nowrap">Invoices & Quotes</span>
+              <span class="d-none d-sm-inline text-nowrap">Invoices &amp; Quotes</span>
               <span class="d-inline d-sm-none text-nowrap">Invoices</span>
             </span>
-            <div class="stat-widget-icon bg-primary-subtle text-primary rounded-circle flex-shrink-0">
+            <div class="stat-widget-icon flex-shrink-0">
               <i class="fa-solid fa-file-invoice"></i>
             </div>
           </div>
-          <h3 class="fs-4 fw-bold text-main mb-0" id="stat_invoices_count"><%= @invoices_count %></h3>
+          <h3 class="fs-5 fw-semibold text-main tabular-nums mb-0" id="stat_invoices_count"><%= @invoices_count %></h3>
         </div>
       <% end %>
     </div>
@@ -86,101 +96,24 @@
     <!-- Taxes (BIR Form 2307) -->
     <div class="col-6 col-md-3">
       <%= link_to notifications_path(tab: "taxes"), class: "text-decoration-none" do %>
-        <div class="card stat-widget-card border-0 rounded-3 p-2.5 p-sm-3 h-100 <%= 'shadow-sm active-stat-card' if @tab == 'taxes' %>">
-          <div class="d-flex align-items-center justify-content-between gap-2 mb-2">
+        <div class="card stat-widget-card p-2.5 p-sm-3 h-100 <%= 'active-stat-card' if @tab == 'taxes' %>">
+          <div class="d-flex align-items-center justify-content-between gap-2 mb-1">
             <span class="fs-8 fw-semibold text-muted text-uppercase text-truncate text-nowrap stat-widget-title">
               <span class="d-none d-sm-inline text-nowrap">Taxes (2307)</span>
               <span class="d-inline d-sm-none text-nowrap">Taxes</span>
             </span>
-            <div class="stat-widget-icon bg-success-subtle text-success rounded-circle flex-shrink-0">
+            <div class="stat-widget-icon flex-shrink-0">
               <i class="fa-solid fa-file-invoice-dollar"></i>
             </div>
           </div>
-          <h3 class="fs-4 fw-bold text-main mb-0" id="stat_taxes_count"><%= @taxes_count %></h3>
+          <h3 class="fs-5 fw-semibold text-main tabular-nums mb-0" id="stat_taxes_count"><%= @taxes_count %></h3>
         </div>
       <% end %>
     </div>
   </div>
 
-  <!-- Navigation Tabs, Filter Controls & Search Bar -->
-  <div class="card border-0 rounded-3 mb-3 notifications-filter-card">
-    <div class="card-body p-2.5 p-sm-3">
-      <div class="d-flex flex-column flex-lg-row align-items-stretch align-items-lg-center justify-content-between gap-2.5 gap-lg-3">
-        
-        <!-- Category Segmented Tabs (Wrapped in touch-friendly scroll container) -->
-        <div class="notification-tabs-scroll-wrapper">
-          <ul class="nav nav-pills custom_nav_tabs border-0 flex-nowrap" id="notificationsCategoryTabs" role="tablist">
-            <li class="nav-item" role="presentation">
-              <%= link_to notifications_path(tab: "all", status: @status == 'all' ? nil : @status, q: @query.presence),
-                          class: "nav-link #{'active' if @tab == 'all'}" do %>
-                <i class="fa-solid fa-border-all notification-tab-icon me-1.5"></i>
-                <span>All</span>
-                <span class="badge tab-counter-badge ms-2" id="tab_all_badge"><%= @total_count %></span>
-              <% end %>
-            </li>
-            <li class="nav-item" role="presentation">
-              <%= link_to notifications_path(tab: "invoices", status: @status == 'all' ? nil : @status, q: @query.presence),
-                          class: "nav-link #{'active' if @tab == 'invoices'}" do %>
-                <i class="fa-solid fa-file-invoice notification-tab-icon me-1.5"></i>
-                <span>Invoices & Quotes</span>
-                <span class="badge tab-counter-badge ms-2" id="tab_invoices_badge"><%= @invoices_count %></span>
-              <% end %>
-            </li>
-            <li class="nav-item" role="presentation">
-              <%= link_to notifications_path(tab: "taxes", status: @status == 'all' ? nil : @status, q: @query.presence),
-                          class: "nav-link #{'active' if @tab == 'taxes'}" do %>
-                <i class="fa-solid fa-file-invoice-dollar notification-tab-icon me-1.5"></i>
-                <span>Taxes</span>
-                <span class="badge tab-counter-badge ms-2" id="tab_taxes_badge"><%= @taxes_count %></span>
-              <% end %>
-            </li>
-            <li class="nav-item" role="presentation">
-              <%= link_to notifications_path(tab: "system", status: @status == 'all' ? nil : @status, q: @query.presence),
-                          class: "nav-link #{'active' if @tab == 'system'}" do %>
-                <i class="fa-solid fa-gear notification-tab-icon me-1.5"></i>
-                <span>System</span>
-                <span class="badge tab-counter-badge ms-2" id="tab_system_badge"><%= @system_count %></span>
-              <% end %>
-            </li>
-          </ul>
-        </div>
-
-        <!-- Right Side / Mobile Row 2: Status Filter & Search Form -->
-        <div class="notification-filters-right d-flex align-items-center gap-2 flex-wrap flex-sm-nowrap">
-          <!-- Modern Status Filter Segmented Switcher -->
-          <div class="notification-status-filter-group" role="group" aria-label="Status filter">
-            <%= link_to "All", notifications_path(tab: @tab, status: "all", q: @query.presence),
-                        class: "btn #{'active' if @status == 'all'}" %>
-            <%= link_to "Unread", notifications_path(tab: @tab, status: "unread", q: @query.presence),
-                        class: "btn #{'active' if @status == 'unread'}" %>
-            <%= link_to "Read", notifications_path(tab: @tab, status: "read", q: @query.presence),
-                        class: "btn #{'active' if @status == 'read'}" %>
-          </div>
-
-          <!-- Search Form -->
-          <%= form_with url: notifications_path, method: :get, local: true, class: "notification-search-form d-flex align-items-center position-relative flex-grow-1" do |f| %>
-            <%= f.hidden_field :tab, value: @tab %>
-            <%= f.hidden_field :status, value: @status %>
-            <div class="notification-search-bar w-100">
-              <i class="fa-solid fa-magnifying-glass notification-search-icon me-1"></i>
-              <%= f.text_field :q, value: @query, placeholder: "Search notifications...",
-                               class: "notification-search-input",
-                               autocomplete: "off" %>
-              <% if @query.present? %>
-                <%= link_to notifications_path(tab: @tab, status: @status), class: "notification-search-clear-btn ms-1", title: "Clear search" do %>
-                  <i class="fa-solid fa-xmark"></i>
-                <% end %>
-              <% end %>
-            </div>
-          <% end %>
-        </div>
-
-      </div>
-    </div>
-  </div>
-
   <!-- Bulk Action Bar (Hidden by default, shown when checkboxes are selected) -->
-  <div class="card border-0 rounded-3 mb-3 d-none notification-bulk-bar shadow-sm" id="notifications_bulk_action_bar">
+  <div class="card mb-3 d-none notification-bulk-bar" id="notifications_bulk_action_bar">
     <div class="card-body py-2 px-3">
       <%= form_with url: bulk_action_notifications_path, method: :post, id: "bulk_actions_form", data: { turbo: true } do %>
         <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -191,21 +124,21 @@
                 Select All
               </label>
             </div>
-            <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 fs-8 fw-semibold selected-count-badge" id="selected_count_badge">
+            <span class="ui-badge ui-badge--info selected-count-badge tabular-nums" id="selected_count_badge">
               <span class="selected-count" id="selected_count">0</span> selected
             </span>
           </div>
 
           <div class="d-flex gap-2 flex-wrap flex-sm-nowrap justify-content-end align-items-center">
-            <button type="submit" name="bulk_action" value="mark_read" class="btn btn-outline-primary btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 bulk-action-btn">
+            <button type="submit" name="bulk_action" value="mark_read" class="btn btn-outline-primary btn-sm d-inline-flex align-items-center gap-1.5 bulk-action-btn">
               <i class="fa-solid fa-check"></i>
               <span>Mark Read</span>
             </button>
-            <button type="submit" name="bulk_action" value="mark_unread" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 bulk-action-btn">
+            <button type="submit" name="bulk_action" value="mark_unread" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1.5 bulk-action-btn">
               <i class="fa-regular fa-envelope"></i>
               <span>Mark Unread</span>
             </button>
-            <button type="submit" name="bulk_action" value="destroy" class="btn btn-danger btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 bulk-action-btn" data-turbo-confirm="Are you sure you want to delete the selected notifications?">
+            <button type="submit" name="bulk_action" value="destroy" class="btn btn-danger btn-sm d-inline-flex align-items-center gap-1.5 bulk-action-btn" data-turbo-confirm="Are you sure you want to delete the selected notifications?">
               <i class="fa-solid fa-trash"></i>
               <span>Delete</span>
             </button>
@@ -218,41 +151,100 @@
     </div>
   </div>
 
-  <!-- Notification Feed Container -->
-  <div id="notifications_feed_container">
-    <% if @notifications.any? %>
-      <div id="notifications_feed">
-        <%= render partial: "notifications/notification_row", collection: @notifications, as: :notification %>
+  <!-- Unified Minimalist Notifications Card (Modeled Directly on /messages) -->
+  <div class="card notifications-inbox-card" id="notifications_inbox_card">
+    <!-- Filter Tabs, Status Switcher & Search Toolbar -->
+    <div class="notifications-inbox-toolbar">
+      <!-- Category Tabs -->
+      <div class="notification-tabs-scroll-wrapper" style="width: auto; padding-right: 0;">
+        <ul class="nav nav-pills border-0 flex-nowrap" id="notificationsCategoryTabs" role="tablist">
+          <li class="nav-item" role="presentation">
+            <%= link_to notifications_path(tab: "all", status: @status == 'all' ? nil : @status, q: @query.presence),
+                        class: "nav-link #{'active' if @tab == 'all'}" do %>
+              <i class="fa-solid fa-border-all notification-tab-icon"></i>
+              <span>All</span>
+              <span class="tab-counter-badge" id="tab_all_badge"><%= @total_count %></span>
+            <% end %>
+          </li>
+          <li class="nav-item" role="presentation">
+            <%= link_to notifications_path(tab: "invoices", status: @status == 'all' ? nil : @status, q: @query.presence),
+                        class: "nav-link #{'active' if @tab == 'invoices'}" do %>
+              <i class="fa-solid fa-file-invoice notification-tab-icon"></i>
+              <span>Invoices &amp; Quotes</span>
+              <span class="tab-counter-badge" id="tab_invoices_badge"><%= @invoices_count %></span>
+            <% end %>
+          </li>
+          <li class="nav-item" role="presentation">
+            <%= link_to notifications_path(tab: "taxes", status: @status == 'all' ? nil : @status, q: @query.presence),
+                        class: "nav-link #{'active' if @tab == 'taxes'}" do %>
+              <i class="fa-solid fa-file-invoice-dollar notification-tab-icon"></i>
+              <span>Taxes</span>
+              <span class="tab-counter-badge" id="tab_taxes_badge"><%= @taxes_count %></span>
+            <% end %>
+          </li>
+          <li class="nav-item" role="presentation">
+            <%= link_to notifications_path(tab: "system", status: @status == 'all' ? nil : @status, q: @query.presence),
+                        class: "nav-link #{'active' if @tab == 'system'}" do %>
+              <i class="fa-solid fa-gear notification-tab-icon"></i>
+              <span>System</span>
+              <span class="tab-counter-badge" id="tab_system_badge"><%= @system_count %></span>
+            <% end %>
+          </li>
+        </ul>
       </div>
-    <% else %>
-      <!-- Empty State -->
-      <div class="card border-0 rounded-3 p-4 p-sm-5 text-center my-3 my-md-4 bg-sidebar">
-        <div class="py-3 py-sm-4">
-          <div class="mb-3">
+
+      <!-- Status Filter & Search Form -->
+      <div class="notification-filters-right d-flex align-items-center gap-2 flex-wrap flex-sm-nowrap">
+        <div class="notification-status-filter-group" role="group" aria-label="Status filter">
+          <%= link_to "All", notifications_path(tab: @tab, status: "all", q: @query.presence),
+                      class: "btn #{'active' if @status == 'all'}" %>
+          <%= link_to "Unread", notifications_path(tab: @tab, status: "unread", q: @query.presence),
+                      class: "btn #{'active' if @status == 'unread'}" %>
+          <%= link_to "Read", notifications_path(tab: @tab, status: "read", q: @query.presence),
+                      class: "btn #{'active' if @status == 'read'}" %>
+        </div>
+
+        <%= form_with url: notifications_path, method: :get, local: true, class: "notification-search-form d-flex align-items-center position-relative flex-grow-1" do |f| %>
+          <%= f.hidden_field :tab, value: @tab %>
+          <%= f.hidden_field :status, value: @status %>
+          <div class="notification-search-bar w-100">
+            <i class="fa-solid fa-magnifying-glass notification-search-icon"></i>
+            <%= f.text_field :q, value: @query, placeholder: "Search notifications...",
+                             class: "notification-search-input",
+                             autocomplete: "off" %>
             <% if @query.present? %>
-              <div class="rounded-circle bg-secondary-subtle text-muted d-inline-flex align-items-center justify-content-center" style="width: 56px; height: 56px;">
-                <i class="fa-solid fa-magnifying-glass fs-4 opacity-50"></i>
-              </div>
+              <%= link_to notifications_path(tab: @tab, status: @status), class: "notification-search-clear-btn ms-1", title: "Clear search" do %>
+                <i class="fa-solid fa-xmark"></i>
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+
+    <!-- Notification Feed Container -->
+    <div id="notifications_feed_container">
+      <% if @notifications.any? %>
+        <div id="notifications_feed">
+          <%= render partial: "notifications/notification_row", collection: @notifications, as: :notification %>
+        </div>
+      <% else %>
+        <div class="ui-empty-state">
+          <div class="ui-empty-icon" aria-hidden="true">
+            <% if @query.present? %>
+              <i class="fa-solid fa-magnifying-glass"></i>
             <% elsif @tab == "taxes" %>
-              <div class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center" style="width: 56px; height: 56px;">
-                <i class="fa-solid fa-file-invoice-dollar fs-4"></i>
-              </div>
+              <i class="fa-solid fa-file-invoice-dollar"></i>
             <% elsif @tab == "invoices" %>
-              <div class="rounded-circle bg-primary-subtle text-primary d-inline-flex align-items-center justify-content-center" style="width: 56px; height: 56px;">
-                <i class="fa-solid fa-file-invoice fs-4"></i>
-              </div>
+              <i class="fa-solid fa-file-invoice"></i>
             <% elsif @status == "unread" %>
-              <div class="rounded-circle bg-success-subtle text-success d-inline-flex align-items-center justify-content-center" style="width: 56px; height: 56px;">
-                <i class="fa-solid fa-circle-check fs-4"></i>
-              </div>
+              <i class="fa-solid fa-check"></i>
             <% else %>
-              <div class="rounded-circle bg-primary-subtle text-primary d-inline-flex align-items-center justify-content-center" style="width: 56px; height: 56px;">
-                <i class="fa-regular fa-bell-slash fs-4"></i>
-              </div>
+              <i class="fa-regular fa-bell-slash"></i>
             <% end %>
           </div>
 
-          <h5 class="fw-bold text-main mb-1">
+          <h2 class="ui-empty-title">
             <% if @query.present? %>
               No matching notifications found
             <% elsif @tab == "taxes" %>
@@ -260,13 +252,13 @@
             <% elsif @tab == "invoices" %>
               No invoice or quote notifications
             <% elsif @status == "unread" %>
-              All caught up!
+              All caught up
             <% else %>
               No notifications yet
             <% end %>
-          </h5>
+          </h2>
 
-          <p class="text-muted fs-7 mb-3 mx-auto" style="max-width: 420px;">
+          <p class="ui-empty-copy">
             <% if @query.present? %>
               We couldn't find any notifications matching "<%= @query %>". Try adjusting your search or filters.
             <% elsif @tab == "taxes" %>
@@ -281,11 +273,11 @@
           </p>
 
           <% if @query.present? || @status != 'all' || @tab != 'all' %>
-            <%= link_to "Reset Filters", notifications_path, class: "btn btn-sm btn-light border px-3 py-1.5 rounded-2 fs-8 text-main" %>
+            <%= link_to "Reset Filters", notifications_path, class: "btn btn-back btn-sm mt-1" %>
           <% end %>
         </div>
-      </div>
-    <% end %>
+      <% end %>
+    </div>
   </div>
 
   </div> <!-- /#notifications_content -->
@@ -296,5 +288,5 @@
       #notifications_content { display: block !important; }
     </style>
   </noscript>
-
+  </div>
 </div>

@@ -3,7 +3,7 @@
 %>
 
 <!-- Bulk Action Bar -->
-<div class="card border-0 rounded-3 mb-3 d-none tax-submissions-bulk-bar shadow-sm" id="bulk_action_bar_<%= table_id %>">
+<div class="card mb-3 d-none tax-submissions-bulk-bar" id="bulk_action_bar_<%= table_id %>">
   <div class="card-body py-2 px-3">
     <%= form_with url: bulk_action_tax_submissions_path, method: :post, class: "bulk-submissions-form", id: "bulk_form_#{table_id}" do |f| %>
       <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
@@ -14,25 +14,25 @@
               Select All
             </label>
           </div>
-          <span class="badge bg-primary-subtle text-primary border border-primary-subtle rounded-pill px-2.5 py-1 fs-8 fw-semibold selected-count-badge">
+          <span class="ui-badge ui-badge--info selected-count-badge tabular-nums">
             <span class="selected-count">0</span> selected
           </span>
         </div>
 
         <div class="d-flex gap-2 flex-wrap flex-sm-nowrap justify-content-end align-items-center">
           <% if archived_table %>
-            <button type="submit" name="bulk_action" value="unarchive" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 bulk-action-btn" data-turbo-confirm="Are you sure you want to unarchive the selected submissions?">
+            <button type="submit" name="bulk_action" value="unarchive" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1.5 bulk-action-btn" data-turbo-confirm="Are you sure you want to unarchive the selected submissions?">
               <i class="fa-solid fa-box-open"></i>
               <span>Unarchive</span>
             </button>
           <% else %>
-            <button type="submit" name="bulk_action" value="archive" class="btn btn-outline-secondary btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 bulk-action-btn" data-turbo-confirm="Are you sure you want to archive the selected submissions?">
+            <button type="submit" name="bulk_action" value="archive" class="btn btn-outline-secondary btn-sm d-inline-flex align-items-center gap-1.5 bulk-action-btn" data-turbo-confirm="Are you sure you want to archive the selected submissions?">
               <i class="fa-solid fa-box-archive"></i>
               <span>Archive</span>
             </button>
           <% end %>
 
-          <button type="submit" name="bulk_action" value="destroy" class="btn btn-danger btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center gap-1.5 bulk-action-btn" data-turbo-confirm="Are you sure you want to delete the selected submissions?">
+          <button type="submit" name="bulk_action" value="destroy" class="btn btn-danger btn-sm d-inline-flex align-items-center gap-1.5 bulk-action-btn" data-turbo-confirm="Are you sure you want to delete the selected submissions?">
             <i class="fa-solid fa-trash"></i>
             <span>Delete</span>
           </button>
@@ -46,7 +46,7 @@
   </div>
 </div>
 
-<div class="card shadow-sm border-0 rounded-3">
+<div class="card">
   <div class="card-body p-2.5">
   <table id="<%= table_id %>" class="table table-hover table_text_centered align-middle table-compact nowrap submissionsTable w-100">
     <thead class="table-light">

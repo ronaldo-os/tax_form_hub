@@ -12,7 +12,7 @@
   <%= stylesheet_link_tag "invoices", media: "all" %>
 <% end %>
 
-<div class="tax-submissions-page container-fluid px-2 px-sm-3 px-md-4 py-3">
+<div class="tax-submissions-page container px-3 px-md-4 py-4">
   <div id="tax_submissions_index_skeleton">
     <%= render "tax_submissions/index_skeleton" %>
   </div>
@@ -38,7 +38,7 @@
 
     <!-- Action buttons on the right -->
     <div class="d-flex gap-2 flex-wrap flex-sm-nowrap justify-content-end">
-      <%= link_to session[:tax_submissions_incoming_back_url] || root_path, class: "btn btn-back btn-sm rounded-pill px-3 py-1.5 fw-semibold d-inline-flex align-items-center flex-fill flex-sm-grow-0 text-nowrap", data: { behavior: "back-button" } do %>
+      <%= link_to session[:tax_submissions_incoming_back_url] || root_path, class: "btn btn-back btn-sm d-inline-flex align-items-center flex-fill flex-sm-grow-0 text-nowrap", data: { behavior: "back-button" } do %>
         <i class="fa-solid fa-arrow-left"></i>
         <span>Back</span>
       <% end %>
