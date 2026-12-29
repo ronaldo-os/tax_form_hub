@@ -7,10 +7,13 @@
              else
                "Invoice"
              end
-  add_breadcrumb "Invoices", invoices_path(tab: params[:tab])
+  add_breadcrumb "Invoices", @invoices_breadcrumb_url || invoices_path(tab: params[:tab])
   add_breadcrumb @invoice&.invoice_number.presence || doc_type
 %>
 <% content_for :page_title, show_invoice_page_title(@invoice) %>
+<% content_for :head do %>
+  <meta name="turbo-cache-control" content="no-cache">
+<% end %>
 <% content_for :stylesheets do %>
   <%= stylesheet_link_tag "invoices", media: "all" %>
 <% end %>
@@ -25,7 +28,7 @@
   <div id="invoice_show_content" style="display: none;">
   <div class="invoice-view-header d-flex justify-content-between align-items-center flex-wrap gap-2 mb-3">
     <div>
-      <%= link_to session[:invoices_back_url] || invoices_path(tab: params[:tab]), class: "btn btn-back btn-sm d-inline-flex align-items-center", data: { behavior: "back-button" } do %>
+      <%= link_to @invoice_back_url || session[:invoices_back_url] || invoices_path(tab: params[:tab]), class: "btn btn-back btn-sm d-inline-flex align-items-center", data: { behavior: "back-button" } do %>
         <i class="fa-solid fa-arrow-left"></i>
         <span>Back</span>
       <% end %>
@@ -63,7 +66,7 @@
       <% end %>
     <% end %>
     <% if is_invoice_owner && @invoice.invoice_type == "sale" && !["sent", "approved", "rejected", "partially_paid", "paid"].include?(@invoice.status) %>
-        <%= link_to "Modify", edit_invoice_path(@invoice, tab: params[:tab]), class: "btn btn-outline-secondary btn-sm" %>
+        <%= link_to "Modify", edit_invoice_path(@invoice, tab: @current_invoice_tab.presence || params[:tab], subtab: @current_invoice_subtab.presence || (params[:subtab] == "archived" ? "archived" : nil)), class: "btn btn-outline-secondary btn-sm" %>
 
         <%= button_to "Send",
             duplicate_as_purchase_invoice_path(@invoice),
@@ -86,7 +89,7 @@
         <% end %>
 
         <%= link_to "Create Credit Note", 
-            new_invoice_path(original_invoice_id: @invoice.id, category: "credit_note", tab: params[:tab]), 
+            new_invoice_path(original_invoice_id: @invoice.id, category: "credit_note", tab: @current_invoice_tab.presence || params[:tab]), 
             class: "btn btn-outline-primary btn-sm" %>
     <% end %>
     </div>

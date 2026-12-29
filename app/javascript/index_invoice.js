@@ -86,8 +86,12 @@ function syncCardFilterState(targetStatus) {
     });
 }
 
+function isInvoicesIndexPage() {
+    return /^\/invoices(\/index)?\/?$/.test(window.location.pathname) && Boolean(document.getElementById('invoiceTabsContent'));
+}
+
 function initInvoicePage() {
-    if (!window.location.pathname.includes("/invoices")) return;
+    if (!isInvoicesIndexPage()) return;
 
     setupSkeletonSafetyFallback([['invoices_skeleton', 'invoices_content']], 1000);
 
@@ -414,28 +418,32 @@ function initInvoicePage() {
     $(document)
         .off('click.invoicesub', '.invoice-sub-tabs button[data-bs-toggle="pill"], .invoice-sub-tabs button')
         .on('click.invoicesub', '.invoice-sub-tabs button[data-bs-toggle="pill"], .invoice-sub-tabs button', function () {
+            if (!isInvoicesIndexPage()) return;
             const targetId = $(this).attr('id') || '';
             const isArchived = targetId.includes('archived');
             const $mainPane = $(this).closest('#invoiceTabsContent > .tab-pane');
             const mainTabId = $mainPane.attr('id');
+            if (!$mainPane.length || !$mainPane.hasClass('active')) return;
             if (mainTabId) {
                 setStoredInvoiceSubTab(mainTabId, isArchived ? 'archived' : 'active');
             }
-            updateUrlParams({ subtab: isArchived ? 'archived' : null });
+            updateUrlParams({ tab: mainTabId || null, subtab: isArchived ? 'archived' : null });
         });
 
     // Handle sub-tab switch (Active vs Archived) inside invoice table cards
     $(document)
         .off('shown.bs.tab.invoicesub')
         .on('shown.bs.tab.invoicesub', '.invoice-sub-tabs button[data-bs-toggle="pill"], .invoice-sub-tabs button', function (e) {
+            if (!isInvoicesIndexPage()) return;
             const targetId = $(e.target).attr('id') || '';
             const isArchived = targetId.includes('archived');
             const $mainPane = $(e.target).closest('#invoiceTabsContent > .tab-pane');
             const mainTabId = $mainPane.attr('id');
+            if (!$mainPane.length || !$mainPane.hasClass('active')) return;
             if (mainTabId) {
                 setStoredInvoiceSubTab(mainTabId, isArchived ? 'archived' : 'active');
             }
-            updateUrlParams({ subtab: isArchived ? 'archived' : null });
+            updateUrlParams({ tab: mainTabId || null, subtab: isArchived ? 'archived' : null });
 
             const targetPaneSelector = $(e.target).data('bs-target');
             if (targetPaneSelector) {
@@ -1089,7 +1097,7 @@ $(document).on('submit', 'div[id^="submitTaxModal-"] form', function () {
 document.addEventListener("turbo:load", initInvoicePage);
 document.addEventListener("DOMContentLoaded", initInvoicePage);
 window.addEventListener("popstate", function () {
-    if (window.location.pathname.includes("/invoices")) {
+    if (isInvoicesIndexPage()) {
         initInvoicePage();
     }
 });

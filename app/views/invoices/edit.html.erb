@@ -6,8 +6,12 @@
              else
                "Invoice"
              end
-  add_breadcrumb "Invoices", invoices_path(tab: params[:tab])
-  add_breadcrumb @invoice&.invoice_number.presence || doc_type, invoice_path(@invoice, tab: params[:tab])
+  edit_tab_params = {
+    tab: params[:tab].presence,
+    subtab: (params[:subtab].to_s.downcase == "archived" ? "archived" : nil)
+  }.compact
+  add_breadcrumb "Invoices", edit_tab_params.any? ? invoices_path(edit_tab_params) : invoices_path
+  add_breadcrumb @invoice&.invoice_number.presence || doc_type, edit_tab_params.any? ? invoice_path(@invoice, edit_tab_params) : invoice_path(@invoice)
   add_breadcrumb "Edit"
 %>
 <% content_for :page_title, edit_invoice_page_title(@invoice) %>

@@ -224,9 +224,12 @@ class InvoiceDatatable < BaseDatatable
       badges << '<span class="badge badge_has_cn ms-1">Has CN</span>'
     end
 
+    link_params = { tab: active_tab }
+    link_params[:subtab] = 'archived' if @archived
+
     link = link_to(
       invoice.invoice_number,
-      url_helpers.invoice_path(invoice, tab: active_tab),
+      url_helpers.invoice_path(invoice, link_params),
       class: 'preview-invoice preview-invoice-mobile fw-semibold text-primary text-decoration-none',
       data: { id: invoice.id }
     )
@@ -520,8 +523,10 @@ class InvoiceDatatable < BaseDatatable
 
     # Edit (draft only)
     if invoice.status == 'draft'
+      edit_params = { tab: active_tab }
+      edit_params[:subtab] = 'archived' if @archived
       items << content_tag(:li) do
-        link_to('Edit', url_helpers.edit_invoice_path(invoice, tab: active_tab), class: 'dropdown-item')
+        link_to('Edit', url_helpers.edit_invoice_path(invoice, edit_params), class: 'dropdown-item')
       end
       items << content_tag(:li, '', class: 'dropdown-divider')
     end

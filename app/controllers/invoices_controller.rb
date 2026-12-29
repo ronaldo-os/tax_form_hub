@@ -2,9 +2,12 @@ class InvoicesController < ApplicationController
   include DatatablesServerSide
   include HttpCaching
 
+  VALID_INVOICE_TABS = %w[sales-invoices purchase-invoices sent-quotes received-quotes].freeze
+  VALID_INVOICE_SUBTABS = %w[active archived].freeze
+
   before_action :set_form_resources, only: [:new, :edit, :create, :update]
   before_action :disable_cache_headers, only: [:index, :show, :export_csv]
-  before_action -> { store_back_url(:invoices_back_url) }, only: [:show]
+  before_action :store_invoice_back_url, only: [:show]
   before_action -> { store_back_url(:invoice_edit_back_url) }, only: [:edit]
 
   # Server-side DataTables processing endpoint
@@ -87,8 +90,7 @@ class InvoicesController < ApplicationController
     @invoice_trends_sale = @invoices_data[:invoice_trends_sale]
     @invoice_trends_purchase = @invoices_data[:invoice_trends_purchase]
 
-    valid_tabs = %w[sales-invoices purchase-invoices sent-quotes received-quotes]
-    @active_tab = valid_tabs.include?(params[:tab].to_s) ? params[:tab].to_s : 'sales-invoices'
+    @active_tab = VALID_INVOICE_TABS.include?(params[:tab].to_s) ? params[:tab].to_s : 'sales-invoices'
     @active_subtab = params[:subtab].to_s.downcase == 'archived' ? 'archived' : 'active'
     @active_status = params[:status].to_s.downcase.presence || 'total'
 
@@ -122,7 +124,8 @@ class InvoicesController < ApplicationController
         ) || current_user.invoices.find_by(invoice_number: other_invoice.invoice_number)
 
         if counterpart
-          redirect_to invoice_path(counterpart), status: :see_other
+          redirect_params = params.permit(:tab, :subtab, :open_conversation).to_h.symbolize_keys
+          redirect_to invoice_path(counterpart, redirect_params), status: :see_other
           return
         end
       end
@@ -132,6 +135,10 @@ class InvoicesController < ApplicationController
         return
       end
     end
+
+    @invoice_back_url = resolve_invoice_back_url
+    @invoices_breadcrumb_url = resolve_invoices_breadcrumb_url
+    @current_invoice_tab, @current_invoice_subtab = resolve_current_invoice_tab_state
 
     @is_invoice_owner = (@invoice.user_id == current_user.id)
     @recipient_company = @invoice.recipient_company
@@ -1485,5 +1492,154 @@ class InvoicesController < ApplicationController
   # Memoized helper for units (cached per request)
   def units_for_company
     @units_cache ||= Unit.where(company_id: current_user.company_id).or(Unit.where(custom: false)).order(:name).to_a
+  end
+
+  def store_invoice_back_url
+    referrer_uri = parse_same_origin_url(request.referrer)
+
+    if referrer_uri
+      if same_invoice_path?(referrer_uri.path)
+        if referrer_uri.path == "#{request.path}/edit"
+          edit_back_uri = parse_same_origin_url(session[:invoice_edit_back_url])
+          if edit_back_uri && !same_invoice_path?(edit_back_uri.path)
+            session[:invoices_back_url] = session[:invoice_edit_back_url]
+          end
+        end
+        return
+      end
+
+      session[:invoices_back_url] = if invoices_index_path?(referrer_uri.path)
+                                      merge_invoice_tab_into_referrer(request.referrer, referrer_uri)
+                                    else
+                                      request.referrer
+                                    end
+      return
+    end
+
+    tab = explicit_invoice_tab
+    subtab = explicit_invoice_subtab
+    return if tab.blank? && subtab != "archived"
+
+    stored_uri = parse_same_origin_url(session[:invoices_back_url])
+    if stored_uri && invoices_index_path?(stored_uri.path)
+      stored_query = URI.decode_www_form(stored_uri.query.to_s).to_h
+      stored_tab = stored_query["tab"].presence || "sales-invoices"
+      stored_subtab = stored_query["subtab"].to_s.downcase == "archived" ? "archived" : "active"
+
+      tab_matches = tab.blank? || stored_tab == tab
+      subtab_matches = (subtab == "archived" ? stored_subtab == "archived" : stored_subtab == "active")
+      return if tab_matches && subtab_matches
+    end
+
+    session[:invoices_back_url] = build_invoices_tab_path(tab: tab, subtab: subtab)
+  end
+
+  def resolve_invoice_back_url
+    stored = session[:invoices_back_url]
+    if parse_same_origin_url(stored)
+      stored
+    else
+      build_invoices_tab_path(tab: explicit_invoice_tab, subtab: explicit_invoice_subtab)
+    end
+  end
+
+  def resolve_invoices_breadcrumb_url
+    stored_uri = parse_same_origin_url(session[:invoices_back_url])
+    if stored_uri && invoices_index_path?(stored_uri.path)
+      stored_uri.query.present? ? "#{stored_uri.path}?#{stored_uri.query}" : stored_uri.path
+    else
+      build_invoices_tab_path(tab: explicit_invoice_tab, subtab: explicit_invoice_subtab)
+    end
+  end
+
+  def resolve_current_invoice_tab_state
+    if explicit_invoice_tab.present?
+      return [explicit_invoice_tab, (explicit_invoice_subtab == "archived" ? "archived" : nil)]
+    end
+
+    stored_uri = parse_same_origin_url(session[:invoices_back_url])
+    if stored_uri && invoices_index_path?(stored_uri.path)
+      stored_query = URI.decode_www_form(stored_uri.query.to_s).to_h
+      tab = VALID_INVOICE_TABS.include?(stored_query["tab"]) ? stored_query["tab"] : nil
+      subtab = stored_query["subtab"].to_s.downcase == "archived" ? "archived" : nil
+      return [tab, subtab]
+    end
+
+    [nil, nil]
+  end
+
+  def explicit_invoice_tab
+    tab = params[:tab].to_s
+    VALID_INVOICE_TABS.include?(tab) ? tab : nil
+  end
+
+  def explicit_invoice_subtab
+    subtab = params[:subtab].to_s.downcase
+    VALID_INVOICE_SUBTABS.include?(subtab) ? subtab : nil
+  end
+
+  def build_invoices_tab_path(tab: nil, subtab: nil)
+    query = {}
+    query[:tab] = tab if tab.present?
+    query[:subtab] = "archived" if subtab == "archived"
+    query.any? ? invoices_path(query) : invoices_path
+  end
+
+  def parse_same_origin_url(raw_url)
+    raw = raw_url.to_s.strip
+    return nil if raw.blank? || raw.start_with?("//")
+
+    uri = URI.parse(raw)
+    return nil if uri.scheme.present? && !%w[http https].include?(uri.scheme.downcase)
+    return nil if uri.host.present? && uri.host.downcase != request.host.downcase
+
+    path = uri.path.to_s
+    return nil unless path.start_with?("/") && !path.start_with?("//")
+
+    uri
+  rescue URI::InvalidURIError
+    nil
+  end
+
+  def invoices_index_path?(path)
+    path == invoices_path || path == "#{invoices_path}/" || path == "/invoices/index"
+  end
+
+  def same_invoice_path?(path)
+    path == request.path || path.start_with?("#{request.path}/")
+  end
+
+  def merge_invoice_tab_into_referrer(raw_referrer, referrer_uri)
+    tab = explicit_invoice_tab
+    subtab = explicit_invoice_subtab
+    return raw_referrer if tab.blank? && subtab != "archived"
+
+    pairs = URI.decode_www_form(referrer_uri.query.to_s)
+    query_map = pairs.to_h
+    modified = false
+
+    if tab.present? && query_map["tab"] != tab
+      if query_map.key?("tab")
+        pairs.map! { |k, v| k == "tab" ? [k, tab] : [k, v] }
+      else
+        pairs << ["tab", tab]
+      end
+      modified = true
+    end
+
+    if subtab == "archived" && query_map["subtab"] != "archived"
+      if query_map.key?("subtab")
+        pairs.map! { |k, v| k == "subtab" ? [k, "archived"] : [k, v] }
+      else
+        pairs << ["subtab", "archived"]
+      end
+      modified = true
+    end
+
+    return raw_referrer unless modified
+
+    merged_uri = referrer_uri.dup
+    merged_uri.query = URI.encode_www_form(pairs)
+    merged_uri.to_s
   end
 end

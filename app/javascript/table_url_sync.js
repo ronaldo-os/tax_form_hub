@@ -38,7 +38,24 @@ export function updateUrlParams(updates, options = {}) {
 
         const newSearch = searchParams.toString();
         const newUrl = url.pathname + (newSearch ? '?' + newSearch : '') + url.hash;
-        window.history.replaceState({}, '', newUrl);
+        const resolvedUrl = new URL(newUrl, window.location.origin);
+
+        // Keep Turbo Drive's internal history location and restoration state in sync so
+        // subsequent Turbo visits send the updated query params (e.g. ?tab=...&subtab=...)
+        // as the Referer header and browser back/forward restores cleanly.
+        if (
+            typeof window.Turbo !== 'undefined' &&
+            window.Turbo.session &&
+            window.Turbo.session.history &&
+            typeof window.Turbo.session.history.replace === 'function'
+        ) {
+            window.Turbo.session.history.replace(
+                resolvedUrl,
+                window.Turbo.session.history.restorationIdentifier
+            );
+        } else {
+            window.history.replaceState(window.history.state || {}, '', newUrl);
+        }
     } catch (err) {
         console.warn('Failed to update URL parameters:', err);
     }
