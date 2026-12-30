@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_12_23_061000) do
+ActiveRecord::Schema[7.2].define(version: 2026_12_30_053000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "plpgsql"
 
@@ -252,6 +252,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_23_061000) do
     t.bigint "recurring_parent_invoice_id"
     t.integer "recurring_sequence_number"
     t.string "billing_reference"
+    t.index "user_id, COALESCE(invoice_category, 'standard'::character varying), COALESCE(sale_from_id, (0)::bigint), invoice_number", name: "idx_invoices_unique_purchase_number_per_vendor", unique: true, where: "((user_id IS NOT NULL) AND ((invoice_type)::text = 'purchase'::text) AND (invoice_number IS NOT NULL) AND ((invoice_number)::text <> ''::text))"
+    t.index "user_id, COALESCE(invoice_category, 'standard'::character varying), invoice_number", name: "idx_invoices_unique_sale_number_per_user_category", unique: true, where: "((user_id IS NOT NULL) AND ((COALESCE(invoice_type, 'sale'::character varying))::text = 'sale'::text) AND (invoice_number IS NOT NULL) AND ((invoice_number)::text <> ''::text))"
     t.index ["billing_reference"], name: "index_invoices_on_billing_reference"
     t.index ["recipient_company_id", "status"], name: "index_invoices_on_recipient_and_status"
     t.index ["recurring_parent_invoice_id"], name: "index_invoices_on_recurring_parent_id"
@@ -261,7 +263,6 @@ ActiveRecord::Schema[7.2].define(version: 2026_12_23_061000) do
     t.index ["subscription_id"], name: "index_invoices_on_subscription_id"
     t.index ["tax_representative_location_id"], name: "index_invoices_on_tax_representative_location_id"
     t.index ["user_id", "invoice_category", "invoice_type", "status"], name: "index_invoices_on_user_category_type_status"
-    t.index ["user_id", "invoice_number"], name: "index_invoices_on_user_and_number_unique", unique: true
     t.index ["user_id", "invoice_type", "invoice_category", "archived", "issue_date"], name: "index_invoices_on_user_type_category_archived_date"
     t.index ["user_id"], name: "index_invoices_on_user_id"
   end

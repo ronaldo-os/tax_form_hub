@@ -85,7 +85,7 @@ class NetworksController < ApplicationController
           @search_results = matched_companies.reject { |c| existing_ids.include?(c.id) }
         end
       else
-        @search_results = Company.active
+        @search_results = Company.deliverable
                                  .with_attached_profile_image
                                  .where("name ILIKE ?", msg)
                                  .where.not(id: existing_ids)
@@ -98,15 +98,15 @@ class NetworksController < ApplicationController
       format.json do
         if params[:query].present?
           msg = "%#{params[:query]}%"
-          network_companies = current_user.connected_companies.where("name ILIKE ?", msg)
+          network_companies = current_user.connected_companies.deliverable.where("name ILIKE ?", msg)
 
           existing_ids = current_user.connected_company_ids + current_user.pending_networks.pluck(:company_id) + current_user.company_ids
-          other_companies = Company.active.where("name ILIKE ?", msg).where.not(id: existing_ids).limit(20)
+          other_companies = Company.deliverable.where("name ILIKE ?", msg).where.not(id: existing_ids).limit(20)
 
           render json: { network: network_companies.as_json(methods: [:address, :tax_id_number, :website, :industry, :ownership, :phone, :description, :size, :share_capital, :registration_address, :email_address, :company_id_type, :company_id_number, :tax_id_type, :internal_identifier, :country]),
                          other: other_companies.as_json(methods: [:address, :tax_id_number, :website, :industry, :ownership, :phone, :description, :size, :share_capital, :registration_address, :email_address, :company_id_type, :company_id_number, :tax_id_type, :internal_identifier, :country]) }
         else
-          render json: { network: current_user.connected_companies.as_json(methods: [:address, :tax_id_number, :website, :industry, :ownership, :phone, :description, :size, :share_capital, :registration_address, :email_address, :company_id_type, :company_id_number, :tax_id_type, :internal_identifier, :country]),
+          render json: { network: current_user.connected_companies.deliverable.as_json(methods: [:address, :tax_id_number, :website, :industry, :ownership, :phone, :description, :size, :share_capital, :registration_address, :email_address, :company_id_type, :company_id_number, :tax_id_type, :internal_identifier, :country]),
                          other: [] }
         end
       end
@@ -116,7 +116,7 @@ class NetworksController < ApplicationController
   def create
     company = Company.find(params[:company_id])
 
-    if company.tombstoned?
+    if !company.deliverable_recipient?
       redirect_to networks_path, status: :see_other, alert: "This company account is no longer active."
       return
     end

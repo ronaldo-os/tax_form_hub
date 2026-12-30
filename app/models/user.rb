@@ -23,7 +23,7 @@ class User < ApplicationRecord
   has_many :networks, dependent: :destroy
   has_many :approved_networks, -> { where(status: "approved") }, class_name: "Network"
   has_many :pending_networks, -> { where(status: "pending") }, class_name: "Network"
-  has_many :connected_companies, through: :approved_networks, source: :company
+  has_many :connected_companies, -> { active }, through: :approved_networks, source: :company
   has_many :recommendations, dependent: :destroy
   has_many :invoices
   has_many :invoice_messages, dependent: :nullify

@@ -573,15 +573,42 @@ module Users
     def handle_owned_companies!(owned_company_ids)
       return if owned_company_ids.empty?
 
+      now = Time.current
+      transferred_company_ids = []
+
+      # If an owned company has other active team members, transfer ownership to the
+      # highest-ranked surviving member so the company remains active and able to
+      # send and receive invoices without broken/tombstoned recipient references.
+      Company.active.where(id: owned_company_ids).find_each do |company|
+        successor_membership = company.company_memberships
+                                      .joins(:user)
+                                      .includes(:user)
+                                      .where.not(user_id: @user.id)
+                                      .ordered_for_roster
+                                      .first
+        next unless successor_membership&.user
+
+        transferred_company_ids << company.id
+        successor_user = successor_membership.user
+        successor_membership.update_columns(role: "owner", updated_at: now)
+        company.update_columns(user_id: successor_user.id, updated_at: now)
+        if successor_user.company_id.nil?
+          successor_user.update_columns(company_id: company.id, updated_at: now)
+        end
+      end
+
+      remaining_company_ids = owned_company_ids - transferred_company_ids
+      return if remaining_company_ids.empty?
+
       tombstone_company_ids = []
-      tombstone_company_ids |= Invoice.where(recipient_company_id: owned_company_ids).distinct.pluck(:recipient_company_id)
-      tombstone_company_ids |= Invoice.where(sale_from_id: owned_company_ids).distinct.pluck(:sale_from_id)
-      tombstone_company_ids |= Subscription.where(recipient_company_id: owned_company_ids).distinct.pluck(:recipient_company_id)
-      tombstone_company_ids |= Subscription.where(sale_from_company_id: owned_company_ids).distinct.pluck(:sale_from_company_id)
-      tombstone_company_ids |= TaxSubmission.where(company_id: owned_company_ids).distinct.pluck(:company_id)
+      tombstone_company_ids |= Invoice.where(recipient_company_id: remaining_company_ids).distinct.pluck(:recipient_company_id)
+      tombstone_company_ids |= Invoice.where(sale_from_id: remaining_company_ids).distinct.pluck(:sale_from_id)
+      tombstone_company_ids |= Subscription.where(recipient_company_id: remaining_company_ids).distinct.pluck(:recipient_company_id)
+      tombstone_company_ids |= Subscription.where(sale_from_company_id: remaining_company_ids).distinct.pluck(:sale_from_company_id)
+      tombstone_company_ids |= TaxSubmission.where(company_id: remaining_company_ids).distinct.pluck(:company_id)
       tombstone_company_ids = tombstone_company_ids.compact.uniq
 
-      deletable_company_ids = owned_company_ids - tombstone_company_ids
+      deletable_company_ids = remaining_company_ids - tombstone_company_ids
 
       if tombstone_company_ids.any?
         Company.where(id: tombstone_company_ids).find_each(&:deactivate_for_account_deletion!)

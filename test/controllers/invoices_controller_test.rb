@@ -1215,5 +1215,274 @@ class InvoicesControllerTest < ActionDispatch::IntegrationTest
     assert_not_nil btn, "Expected preview button with data-id='#{invoice.id}'"
     assert_not_nil btn.at_css("i.fa-file-pdf"), "Expected PDF icon inside preview button"
   end
+
+  test "create_and_send succeeds with default 000-001 number after a deleted vendor previously sent 000-001 to the same recipient" do
+    buyer = User.create!(email: "buyer_del_dup_#{Time.now.to_i}_#{rand(10000)}@example.com", password: "Password123!@#Secure")
+    buyer_company = Company.create!(name: "Buyer Ledger Corp", country: "Philippines", user: buyer)
+    buyer.update!(company: buyer_company)
+
+    old_vendor = User.create!(email: "old_vendor_#{Time.now.to_i}_#{rand(10000)}@example.com", password: "Password123!@#Secure")
+    old_vendor_company = Company.create!(name: "Old Vendor Corp", country: "Philippines", user: old_vendor)
+    old_vendor.update!(company: old_vendor_company)
+
+    # Old vendor previously sent 000-001 and settled it before deleting their account
+    old_sale = Invoice.create!(
+      user: old_vendor,
+      sale_from: old_vendor_company,
+      recipient_company: buyer_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      invoice_number: "000-001",
+      status: "paid",
+      issue_date: Date.current - 10.days
+    )
+    surviving_purchase = Invoice.create!(
+      user: buyer,
+      sale_from: old_vendor_company,
+      recipient_company: buyer_company,
+      invoice_type: "purchase",
+      invoice_category: "standard",
+      invoice_number: "000-001",
+      status: "paid",
+      issue_date: Date.current - 10.days
+    )
+
+    old_vendor.permanently_delete_account!
+    assert_not Invoice.exists?(old_sale.id)
+    assert Invoice.exists?(surviving_purchase.id)
+    assert old_vendor_company.reload.tombstoned?
+
+    # New vendor (@user) registers a company and sends their own first invoice 000-001 to buyer
+    new_vendor_company = Company.create!(name: "New Vendor Corp", country: "Philippines", user: @user)
+    @user.update!(company: new_vendor_company)
+
+    assert_equal "000-001", Invoice.next_invoice_number_for_user(@user, "sale", "standard")
+
+    assert_difference -> { Invoice.count }, 2 do
+      post create_and_send_invoices_url, params: {
+        invoice: {
+          invoice_number: "000-001",
+          invoice_type: "sale",
+          invoice_category: "standard",
+          recipient_company_id: buyer_company.id,
+          issue_date: Date.current
+        }
+      }
+    end
+
+    assert_redirected_to invoices_path
+    assert_equal "Invoice sent successfully", flash[:notice]
+
+    new_sale = @user.invoices.find_by(invoice_number: "000-001", invoice_type: "sale")
+    assert_not_nil new_sale
+    assert_equal "sent", new_sale.status
+    assert_equal new_vendor_company.id, new_sale.sale_from_id
+
+    new_purchase = buyer.invoices.find_by(
+      invoice_number: "000-001",
+      invoice_type: "purchase",
+      sale_from_id: new_vendor_company.id
+    )
+    assert_not_nil new_purchase
+    assert_equal "pending", new_purchase.status
+    assert Invoice.exists?(surviving_purchase.id), "Historical purchase invoice from deleted vendor must also remain intact"
+  end
+
+  test "create_and_send succeeds when recipient already owns an outgoing sale invoice with the same number and multiple vendors use 000-001" do
+    buyer = User.create!(email: "buyer_multi_#{Time.now.to_i}_#{rand(10000)}@example.com", password: "Password123!@#Secure")
+    buyer_company = Company.create!(name: "Buyer Multi Corp", country: "Philippines", user: buyer)
+    buyer.update!(company: buyer_company)
+
+    # Buyer already has their own outgoing sale invoice 000-001
+    buyer_own_sale = Invoice.create!(
+      user: buyer,
+      sale_from: buyer_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      invoice_number: "000-001",
+      status: "sent",
+      issue_date: Date.current
+    )
+
+    # Vendor A (@user) sends 000-001 to Buyer
+    vendor_a_company = Company.create!(name: "Vendor A Corp", country: "Philippines", user: @user)
+    @user.update!(company: vendor_a_company)
+
+    post create_and_send_invoices_url, params: {
+      invoice: {
+        invoice_number: "000-001",
+        invoice_type: "sale",
+        invoice_category: "standard",
+        recipient_company_id: buyer_company.id,
+        issue_date: Date.current
+      }
+    }
+    assert_redirected_to invoices_path
+    assert_equal "Invoice sent successfully", flash[:notice]
+
+    # Vendor B also sends 000-001 to Buyer
+    vendor_b = User.create!(email: "vendor_b_#{Time.now.to_i}_#{rand(10000)}@example.com", password: "Password123!@#Secure")
+    vendor_b_company = Company.create!(name: "Vendor B Corp", country: "Philippines", user: vendor_b)
+    vendor_b.update!(company: vendor_b_company)
+
+    sign_in vendor_b
+    post create_and_send_invoices_url, params: {
+      invoice: {
+        invoice_number: "000-001",
+        invoice_type: "sale",
+        invoice_category: "standard",
+        recipient_company_id: buyer_company.id,
+        issue_date: Date.current
+      }
+    }
+    assert_redirected_to invoices_path
+    assert_equal "Invoice sent successfully", flash[:notice]
+
+    vendor_b_sale = vendor_b.invoices.find_by!(invoice_number: "000-001", invoice_type: "sale")
+    vendor_b_purchase = buyer.invoices.find_by!(invoice_number: "000-001", invoice_type: "purchase", sale_from_id: vendor_b_company.id)
+    assert Invoice.exists?(buyer_own_sale.id)
+
+    # Counterpart redirect resolves Vendor B's purchase invoice rather than Vendor A's or Buyer's own sale invoice
+    sign_in buyer
+    get invoice_url(vendor_b_sale)
+    assert_redirected_to invoice_path(vendor_b_purchase)
+  end
+
+  test "sending to a deleted or tombstoned recipient company rolls back atomically without creating a stranded sent invoice" do
+    sender_company = Company.create!(name: "Atomic Sender Co", country: "Philippines", user: @user)
+    @user.update!(company: sender_company)
+
+    deleted_partner = User.create!(email: "gone_partner_#{Time.now.to_i}_#{rand(10000)}@example.com", password: "Password123!@#Secure")
+    tombstoned_company = Company.create!(name: "Gone Partner Co", country: "Philippines", user: deleted_partner)
+    tombstoned_company.deactivate_for_account_deletion!
+
+    # 1. create_and_send must not persist a partial 'sent' invoice
+    assert_no_difference -> { Invoice.count } do
+      post create_and_send_invoices_url, params: {
+        invoice: {
+          invoice_number: "INV-ATOMIC-001",
+          invoice_type: "sale",
+          invoice_category: "standard",
+          recipient_company_id: tombstoned_company.id,
+          issue_date: Date.current
+        }
+      }
+    end
+    assert_response :unprocessable_entity
+    assert_includes response.body, "has been deleted or is no longer active"
+
+    # 2. Existing draft created before partner deletion stays in 'draft' when send is attempted
+    draft = Invoice.create!(
+      user: @user,
+      sale_from: sender_company,
+      recipient_company: tombstoned_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      invoice_number: "INV-DRAFT-TOMB-001",
+      status: "draft",
+      issue_date: Date.current
+    )
+
+    patch invoice_url(draft), params: {
+      commit_action: "send",
+      invoice: {
+        invoice_number: draft.invoice_number,
+        recipient_company_id: tombstoned_company.id
+      }
+    }
+    assert_response :unprocessable_entity
+    assert_equal "draft", draft.reload.status
+
+    post duplicate_as_purchase_invoice_url(draft), params: {
+      commit_action: "send",
+      invoice: { id: draft.id }
+    }
+    assert_redirected_to invoice_path(draft)
+    assert_includes flash[:alert], "has been deleted or is no longer active"
+    assert_equal "draft", draft.reload.status
+  end
+
+  test "duplicate sale invoice number for same seller is rejected atomically while next_invoice_number_for_user skips used numbers" do
+    sender_company = Company.create!(name: "Seq Sender Co", country: "Philippines", user: @user)
+    @user.update!(company: sender_company)
+
+    recipient = User.create!(email: "seq_rec_#{Time.now.to_i}_#{rand(10000)}@example.com", password: "Password123!@#Secure")
+    recipient_company = Company.create!(name: "Seq Recipient Co", country: "Philippines", user: recipient)
+
+    Invoice.create!(
+      user: @user,
+      sale_from: sender_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      invoice_number: "000-001",
+      status: "sent"
+    )
+    Invoice.create!(
+      user: @user,
+      sale_from: sender_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      invoice_number: "000-003",
+      status: "draft"
+    )
+    Invoice.create!(
+      user: @user,
+      sale_from: sender_company,
+      invoice_type: "sale",
+      invoice_category: "standard",
+      invoice_number: "000-002",
+      status: "draft"
+    )
+
+    # Skips 000-003 even though 000-002 was created last
+    assert_equal "000-004", Invoice.next_invoice_number_for_user(@user, "sale", "standard")
+    assert_equal "Q-000-001", Invoice.next_invoice_number_for_user(@user, "sale", "quote")
+    assert_equal "CN-000-001", Invoice.next_invoice_number_for_user(@user, "sale", "credit_note")
+
+    assert_no_difference -> { Invoice.count } do
+      post create_and_send_invoices_url, params: {
+        invoice: {
+          invoice_number: "000-001",
+          invoice_type: "sale",
+          invoice_category: "standard",
+          recipient_company_id: recipient_company.id,
+          issue_date: Date.current
+        }
+      }
+    end
+    assert_response :unprocessable_entity
+  end
+
+  test "deleting original owner of a multi-member company transfers ownership so invoices still deliver to surviving member" do
+    sender_company = Company.create!(name: "Partner Sender Co", country: "Philippines", user: @user)
+    @user.update!(company: sender_company)
+
+    original_owner = User.create!(email: "orig_owner_#{Time.now.to_i}_#{rand(10000)}@example.com", password: "Password123!@#Secure")
+    team_admin = User.create!(email: "team_admin_#{Time.now.to_i}_#{rand(10000)}@example.com", password: "Password123!@#Secure")
+
+    shared_company = Company.create!(name: "Shared Team Corp", country: "Philippines", user: original_owner)
+    original_owner.update!(company: shared_company)
+    shared_company.company_memberships.create!(user: team_admin, role: "admin", invited_by: original_owner, joined_at: Time.current)
+
+    original_owner.permanently_delete_account!
+    shared_company.reload
+    assert_not shared_company.tombstoned?
+    assert_equal team_admin.id, shared_company.user_id
+    assert shared_company.deliverable_recipient?
+
+    assert_difference -> { team_admin.invoices.where(invoice_type: "purchase").count }, 1 do
+      post create_and_send_invoices_url, params: {
+        invoice: {
+          invoice_number: "000-001",
+          invoice_type: "sale",
+          invoice_category: "standard",
+          recipient_company_id: shared_company.id,
+          issue_date: Date.current
+        }
+      }
+    end
+    assert_redirected_to invoices_path
+    assert_equal "Invoice sent successfully", flash[:notice]
+  end
 end
 

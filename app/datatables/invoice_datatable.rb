@@ -77,18 +77,32 @@ class InvoiceDatatable < BaseDatatable
     standard_invoices = records.select(&:standard?)
     return if standard_invoices.empty?
 
+    standard_ids = standard_invoices.map(&:id).compact
     standard_numbers = standard_invoices.map(&:invoice_number).compact.uniq
-    return if standard_numbers.empty?
 
-    existing_credit_notes = current_user.invoices
-      .where(invoice_category: "credit_note", invoice_number: standard_numbers)
-      .pluck(:invoice_number, :invoice_type, :sale_from_id)
-      .map { |num, type, sf_id| "#{num}_#{type}_#{sf_id}" }
-      .to_set
+    linked_original_ids = if standard_ids.any?
+      current_user.invoices
+        .where(invoice_category: "credit_note", credit_note_original_invoice_id: standard_ids)
+        .pluck(:credit_note_original_invoice_id)
+        .to_set
+    else
+      Set.new
+    end
+
+    existing_credit_notes = if standard_numbers.any?
+      current_user.invoices
+        .where(invoice_category: "credit_note", invoice_number: standard_numbers)
+        .pluck(:invoice_number, :invoice_type, :sale_from_id)
+        .map { |num, type, sf_id| "#{num}_#{type}_#{sf_id}" }
+        .to_set
+    else
+      Set.new
+    end
 
     standard_invoices.each do |inv|
       key = "#{inv.invoice_number}_#{inv.invoice_type}_#{inv.sale_from_id}"
-      inv.instance_variable_set(:@has_associated_credit_note, existing_credit_notes.include?(key))
+      has_cn = linked_original_ids.include?(inv.id) || existing_credit_notes.include?(key)
+      inv.instance_variable_set(:@has_associated_credit_note, has_cn)
     end
   end
 

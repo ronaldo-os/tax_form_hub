@@ -355,20 +355,57 @@ class Invoice < ApplicationRecord
       return next_recurring_sub_invoice_number(parent_invoice)
     end
 
-    # For regular invoices, use standard numbering
-    last_number = user.invoices.where(invoice_type: type, invoice_category: category)
-                       .where(recurring_parent_invoice_id: nil)
-                       .where.not(invoice_number: [nil, ""])
-                       .order(:created_at).pluck(:invoice_number).last
-    return (category == 'quote' ? "Q-000-001" : "000-001") unless last_number
+    effective_type = type.to_s.presence || "sale"
+    effective_category = category.to_s.presence || "standard"
 
-    if last_number =~ /\d+$/
-      prefix = last_number.gsub(/\d+$/, "")
-      num = last_number.match(/(\d+)$/)[1].to_i + 1
-      "#{prefix}#{num.to_s.rjust(3, '0')}"
-    else
-      "#{last_number}-001"
+    sender_company_ids = if effective_type == "sale" && user.present?
+                           ([user.company_id] + user.accessible_companies.pluck(:id)).compact.uniq
+                         else
+                           []
+                         end
+
+    scope = if sender_company_ids.any?
+              Invoice.where("COALESCE(invoice_category, 'standard') = ?", effective_category)
+                     .where(recurring_parent_invoice_id: nil)
+                     .where.not(invoice_number: [nil, ""])
+                     .where(
+                       "(user_id = :uid AND COALESCE(invoice_type, 'sale') = :itype) OR (sale_from_id IN (:cids))",
+                       uid: user.id,
+                       itype: effective_type,
+                       cids: sender_company_ids
+                     )
+            else
+              user.invoices
+                  .where("COALESCE(invoice_type, 'sale') = ?", effective_type)
+                  .where("COALESCE(invoice_category, 'standard') = ?", effective_category)
+                  .where(recurring_parent_invoice_id: nil)
+                  .where.not(invoice_number: [nil, ""])
+            end
+
+    existing_numbers = scope.order(:created_at, :id).pluck(:invoice_number)
+    default_prefix, default_width = case effective_category
+                                    when "quote" then ["Q-000-", 3]
+                                    when "credit_note" then ["CN-000-", 3]
+                                    else ["000-", 3]
+                                    end
+
+    return "#{default_prefix}#{1.to_s.rjust(default_width, '0')}" if existing_numbers.empty?
+
+    existing_set = existing_numbers.to_set
+    last_number = existing_numbers.last
+
+    prefix, next_num, pad_width = if (match = last_number.match(/\A(.*?)(\d+)\z/))
+                                    [match[1], match[2].to_i + 1, [match[2].length, 3].max]
+                                  else
+                                    ["#{last_number}-", 1, 3]
+                                  end
+
+    candidate = "#{prefix}#{next_num.to_s.rjust(pad_width, '0')}"
+    while existing_set.include?(candidate)
+      next_num += 1
+      candidate = "#{prefix}#{next_num.to_s.rjust(pad_width, '0')}"
     end
+    candidate
   end
 
   # Generate the next sub-invoice number for a parent invoice
@@ -376,11 +413,23 @@ class Invoice < ApplicationRecord
   def self.next_recurring_sub_invoice_number(parent_invoice)
     raise "Cannot generate sub-invoice number for non-parent invoice" unless parent_invoice.recurring_parent_invoice_id.nil?
 
-    # Count existing sub-invoices to determine sequence number
-    sub_invoice_count = parent_invoice.recurring_sub_invoices.size + 1
     parent_number = parent_invoice.invoice_number
-    
-    "#{parent_number}-#{sub_invoice_count.to_s.rjust(2, '0')}"
+    seq = [
+      parent_invoice.recurring_sub_invoices.size + 1,
+      parent_invoice.recurring_sub_invoices.maximum(:recurring_sequence_number).to_i + 1
+    ].max
+
+    existing_sub_numbers = Invoice.where(user_id: parent_invoice.user_id)
+                                  .where("invoice_number LIKE ?", "#{sanitize_sql_like(parent_number)}-%")
+                                  .pluck(:invoice_number)
+                                  .to_set
+
+    candidate = "#{parent_number}-#{seq.to_s.rjust(2, '0')}"
+    while existing_sub_numbers.include?(candidate)
+      seq += 1
+      candidate = "#{parent_number}-#{seq.to_s.rjust(2, '0')}"
+    end
+    candidate
   end
 
   # Check if this invoice is a parent recurring invoice
@@ -1145,13 +1194,15 @@ class Invoice < ApplicationRecord
     return false unless standard?
     return @has_associated_credit_note if defined?(@has_associated_credit_note)
 
-    @has_associated_credit_note = Invoice.exists?(
-      user_id: user_id,
-      invoice_number: invoice_number,
-      invoice_type: invoice_type,
-      sale_from_id: sale_from_id,
-      invoice_category: "credit_note"
-    )
+    @has_associated_credit_note =
+      (id.present? && Invoice.exists?(user_id: user_id, credit_note_original_invoice_id: id, invoice_category: "credit_note")) ||
+      Invoice.exists?(
+        user_id: user_id,
+        invoice_number: invoice_number,
+        invoice_type: invoice_type,
+        sale_from_id: sale_from_id,
+        invoice_category: "credit_note"
+      )
   end
 
   def contextual_original_invoice
@@ -1221,16 +1272,49 @@ class Invoice < ApplicationRecord
     (start_date >> months).strftime('%Y-%m-%d')
   end
 
-  # Validate that invoice numbers are unique per user
-  # Prevents duplicate invoice numbers within same user's invoices
+  # Validate invoice number uniqueness within the proper accounting scope:
+  # - Sale documents: unique per (user_id, invoice_category, invoice_number) and sender company
+  # - Purchase documents: unique per (user_id, invoice_category, sale_from_id, invoice_number)
+  #   so identically numbered invoices from different vendors or deleted accounts never collide
+  #   with each other or with the recipient's own outgoing sale invoices.
   def invoice_number_unique_per_user
     return if invoice_number.blank? || user_id.nil?
-    
-    existing = Invoice.where(user_id: user_id, invoice_number: invoice_number)
+
+    effective_type = invoice_type.presence || "sale"
+    effective_category = invoice_category.presence || "standard"
+
+    existing = if effective_type == "purchase"
+                 Invoice.where(
+                   user_id: user_id,
+                   invoice_type: "purchase",
+                   sale_from_id: sale_from_id,
+                   invoice_number: invoice_number
+                 ).where("COALESCE(invoice_category, 'standard') = ?", effective_category)
+               else
+                 Invoice.where(
+                   user_id: user_id,
+                   invoice_number: invoice_number
+                 ).where("COALESCE(invoice_type, 'sale') = 'sale'")
+                  .where("COALESCE(invoice_category, 'standard') = ?", effective_category)
+               end
     existing = existing.where.not(id: id) if persisted?
-    
+
     if existing.exists?
       errors.add(:invoice_number, "has already been used for this user")
+      return
+    end
+
+    if effective_type == "sale" && sale_from_id.present?
+      company_conflict = Invoice.where(
+        sale_from_id: sale_from_id,
+        invoice_number: invoice_number
+      ).where("COALESCE(invoice_type, 'sale') = 'sale'")
+       .where("COALESCE(invoice_category, 'standard') = ?", effective_category)
+      company_conflict = company_conflict.where.not(id: id) if persisted?
+
+      if company_conflict.exists?
+        errors.add(:invoice_number, "has already been used by your company")
+      end
     end
   end
 

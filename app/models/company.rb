@@ -17,6 +17,12 @@ class Company < ApplicationRecord
 
   scope :active, -> { where(anonymized: false, deleted_at: nil) }
   scope :tombstoned, -> { where("anonymized = TRUE OR deleted_at IS NOT NULL") }
+  scope :deliverable, -> {
+    active.where(
+      "EXISTS (SELECT 1 FROM users WHERE users.id = companies.user_id) OR " \
+      "EXISTS (SELECT 1 FROM company_memberships INNER JOIN users ON users.id = company_memberships.user_id WHERE company_memberships.company_id = companies.id)"
+    )
+  }
 
   INDUSTRIES = [
     [ "Select Industry", "", { disabled: true, selected: true } ],
@@ -183,6 +189,17 @@ class Company < ApplicationRecord
 
   def tombstoned?
     anonymized? || deleted_at.present?
+  end
+
+  def primary_recipient_user
+    return nil if tombstoned?
+    return user if user_id.present? && user.present?
+
+    company_memberships.joins(:user).includes(:user).ordered_for_roster.first&.user
+  end
+
+  def deliverable_recipient?
+    !tombstoned? && primary_recipient_user.present?
   end
 
   def ensure_owner_membership

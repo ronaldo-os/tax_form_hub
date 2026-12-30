@@ -117,11 +117,7 @@ class InvoicesController < ApplicationController
       if other_invoice&.conversation_participant?(current_user)
         @invoice = other_invoice
       elsif other_invoice
-        target_type = (other_invoice.invoice_type == "sale" ? "purchase" : "sale")
-        counterpart = current_user.invoices.find_by(
-          invoice_number: other_invoice.invoice_number,
-          invoice_type: target_type
-        ) || current_user.invoices.find_by(invoice_number: other_invoice.invoice_number)
+        counterpart = resolve_counterpart_for_current_user(other_invoice)
 
         if counterpart
           redirect_params = params.permit(:tab, :subtab, :open_conversation).to_h.symbolize_keys
@@ -184,13 +180,7 @@ class InvoicesController < ApplicationController
       if other_invoice&.conversation_participant?(current_user)
         @invoice = other_invoice
       elsif other_invoice
-        target_type = (other_invoice.invoice_type == "sale" ? "purchase" : "sale")
-        @invoice = current_user.invoices
-          .includes(:recipient_company, :sale_from, :ship_from_location, :remit_to_location, :tax_representative_location)
-          .find_by(invoice_number: other_invoice.invoice_number, invoice_type: target_type) ||
-          current_user.invoices
-          .includes(:recipient_company, :sale_from, :ship_from_location, :remit_to_location, :tax_representative_location)
-          .find_by(invoice_number: other_invoice.invoice_number)
+        @invoice = resolve_counterpart_for_current_user(other_invoice)
       end
     end
 
@@ -249,19 +239,29 @@ class InvoicesController < ApplicationController
   end
 
   def new
-
     if params[:template_id].present?
-      template = Invoice.find(params[:template_id])
+      template = current_user.invoices.find_by(id: params[:template_id])
+      unless template
+        redirect_to invoices_path, alert: "Template invoice not found or access denied."
+        return
+      end
 
       @invoice = Invoice.new(
-        template.attributes.except("id", "created_at", "updated_at", "status", "invoice_number", "user_id")
+        template.attributes.except("id", "created_at", "updated_at", "status", "invoice_number", "user_id", "subscription_id", "recurring_parent_invoice_id", "recurring_sequence_number", "billing_reference")
       )
 
       @invoice.user_id = current_user.id
       @invoice.status = "draft"
       @invoice.invoice_type ||= "sale"
+      @invoice.sale_from_id ||= resolve_sender_company_id(current_user) if @invoice.invoice_type == "sale"
+
+      if template.recipient_company.present? && !template.recipient_company.deliverable_recipient?
+        @invoice.recipient_company_id = nil
+        flash.now[:alert] = "The previous recipient company account is no longer active. Please select an active recipient."
+      end
 
       @invoice.line_items_data = template.line_items_data if template.line_items_data.present?
+      @suggested_invoice_number = next_invoice_number_suggestion(@invoice.invoice_type, @invoice.invoice_category)
 
       # Flags for template case → copy values directly
       @save_payment_terms_for_future = template.save_payment_terms_for_future
@@ -269,17 +269,25 @@ class InvoicesController < ApplicationController
       @save_footer_notes_for_future  = template.save_footer_notes_for_future
 
     elsif params[:original_invoice_id].present?
-      original = Invoice.find(params[:original_invoice_id])
+      original = current_user.invoices.find_by(id: params[:original_invoice_id])
+      unless original
+        redirect_to invoices_path, alert: "Original invoice not found or access denied."
+        return
+      end
+
       @invoice = Invoice.new(
         user_id: current_user.id,
         invoice_category: "credit_note",
         credit_note_original_invoice_id: original.id,
         status: "draft",
         invoice_type: original.invoice_type,
-        recipient_company_id: original.recipient_company_id,
-        sale_from_id: original.sale_from_id,
+        recipient_company_id: (original.recipient_company&.deliverable_recipient? ? original.recipient_company_id : nil),
+        sale_from_id: original.sale_from_id || resolve_sender_company_id(current_user),
         currency: original.currency.presence || current_user.currency.presence || "PHP"
       )
+      if original.recipient_company.present? && !original.recipient_company.deliverable_recipient?
+        flash.now[:alert] = "The original recipient company account has been deleted or is no longer active."
+      end
       @suggested_invoice_number = next_invoice_number_suggestion(@invoice.invoice_type, @invoice.invoice_category)
     else
       @invoice = Invoice.new(
@@ -287,8 +295,9 @@ class InvoicesController < ApplicationController
         invoice_category: params[:category] || 'standard',
         currency: current_user.currency.presence || "PHP"
       )
+      @invoice.sale_from_id = resolve_sender_company_id(current_user) if @invoice.invoice_type == "sale"
       if params[:recipient_company_id].present?
-        prefill_company = Company.where.not(id: current_user.company_ids).find_by(id: params[:recipient_company_id])
+        prefill_company = Company.deliverable.where.not(id: current_user.accessible_companies.select(:id)).find_by(id: params[:recipient_company_id])
         @invoice.recipient_company_id = prefill_company.id if prefill_company
       end
       last_invoice = current_user.invoices.where(invoice_type: @invoice.invoice_type, invoice_category: @invoice.invoice_category).order(created_at: :desc).first
@@ -325,6 +334,7 @@ class InvoicesController < ApplicationController
     @invoice = current_user.invoices.build(clean_params)
     @invoice.invoice_type ||= "sale"
     @invoice.status ||= "draft"
+    @invoice.sale_from_id ||= resolve_sender_company_id(current_user) if @invoice.invoice_type == "sale"
 
     if params[:invoice][:line_items_attributes].present?
       processed_items = params[:invoice][:line_items_attributes].values.map do |line_item|
@@ -336,32 +346,18 @@ class InvoicesController < ApplicationController
       @invoice.line_items_data = processed_items
     end
 
+    if recipient_company_tombstoned?(@invoice.recipient_company_id)
+      @invoice.errors.add(:base, "Selected recipient company account has been deleted or is no longer active. Please choose an active recipient.")
+      render_invoice_validation_errors(:new)
+      return
+    end
+
     if @invoice.save
       ActivityLogger.log_invoice_created(@invoice, current_user)
       category_name = @invoice.standard? ? "Invoice" : @invoice.invoice_category.humanize
       redirect_to invoices_path, notice: "#{category_name} created successfully."
     else
-      set_form_resources
-      respond_to do |format|
-        format.turbo_stream do
-          messages = @invoice.errors.full_messages
-          html = if messages.size > 1
-                   "<ol class='mb-0 ps-3'>#{messages.map { |m| "<li>#{m}</li>" }.join}</ol>"
-                 else
-                   "<span>#{messages.first}</span>"
-                 end
-          render turbo_stream: turbo_stream.append("main_content_div", %(
-            <div class="custom_tfh_alert alert alert-dismissible show d-flex align-items-start" role="alert">
-              <i class="fa-solid fa-circle-exclamation me-2 mt-1 alert_text_danger"></i>
-              <div>#{html}</div>
-            </div>
-          ))
-        end
-        format.html do
-          flash.now[:alert] = @invoice.errors.full_messages.join("<br />") if @invoice.errors.any?
-          render :new, status: :unprocessable_entity
-        end
-      end
+      render_invoice_validation_errors(:new)
     end
   end
 
@@ -419,92 +415,32 @@ class InvoicesController < ApplicationController
       end
     end
 
-    if @invoice.update(clean_params)
-      if params[:commit_action] == "send"
-        @invoice.update(status: "sent")
-        ActivityLogger.log_invoice_sent(@invoice, current_user)
+    @invoice.assign_attributes(clean_params)
+    @invoice.sale_from_id ||= resolve_sender_company_id(current_user) if @invoice.invoice_type == "sale"
 
-        recipient_user = Company.find_by(id: @invoice.recipient_company_id)&.user
-
-        if recipient_user
-          duplicated_invoice = @invoice.dup
-          duplicated_invoice.assign_attributes(
-            user_id: recipient_user.id,
-            sale_from_id: @invoice.user.company&.id || @invoice.user.companies.first&.id,
-            status: "pending",
-            invoice_type: "purchase"
-          )
-
-          # For credit notes, we need to find the recipient's version of the original invoice
-          if @invoice.credit_note?
-            original_purchase_invoice = Invoice.find_by(
-              user_id: recipient_user.id,
-              invoice_number: @invoice.invoice_number,
-              invoice_type: "purchase",
-              sale_from_id: duplicated_invoice.sale_from_id,
-              invoice_category: "standard"
-            )
-            duplicated_invoice.credit_note_original_invoice_id = original_purchase_invoice&.id
-          end
-
-          if duplicated_invoice.save
-            ActivityLogger.log_invoice_created(duplicated_invoice, current_user)
-            ActivityLogger.log_invoice_sent(duplicated_invoice, current_user)
-            unless duplicated_invoice.recurring_sub_invoice?
-              @invoice.attachments.each do |attachment|
-                duplicated_invoice.attachments.attach(
-                  io: StringIO.new(attachment.download),
-                  filename: attachment.filename.to_s,
-                  content_type: attachment.content_type
-                )
-              end
-            end
-          end
-
-          if @invoice.credit_note?
-            original_invoice = @invoice.original_invoice
-            InvoiceMailer.credit_note_created(@invoice, original_invoice).deliver_later
-            NotificationService.notify_credit_note_created(duplicated_invoice, original_purchase_invoice || original_invoice, recipient_user, current_user)
-          elsif @invoice.quote?
-            InvoiceMailer.quote_sent(duplicated_invoice, recipient_user).deliver_later
-            NotificationService.notify_invoice_sent(duplicated_invoice, recipient_user, current_user)
-          else
-            InvoiceMailer.invoice_sent(duplicated_invoice, recipient_user).deliver_later
-            NotificationService.notify_invoice_sent(duplicated_invoice, recipient_user, current_user)
-          end
-        end
-
+    if params[:commit_action] == "send"
+      if deliver_sale_invoice!(@invoice, is_new_record: false)
         category_name = @invoice.standard? ? "Invoice" : @invoice.invoice_category.humanize
         redirect_to invoice_path(@invoice), notice: "#{category_name} sent successfully."
       else
-        ActivityLogger.log_invoice_updated(@invoice, current_user, previous_grand_total: previous_grand_total, previous_status: previous_status)
-        redirect_to invoice_path(@invoice), notice: "Invoice updated successfully."
+        @invoice.status = previous_status
+        render_invoice_validation_errors(:edit)
       end
     else
-      set_form_resources
-      respond_to do |format|
-        format.turbo_stream do
-          messages = @invoice.errors.full_messages
-          html = if messages.size > 1
-                   "<ol class='mb-0 ps-3'>#{messages.map { |m| "<li>#{m}</li>" }.join}</ol>"
-                 else
-                   "<span>#{messages.first}</span>"
-                 end
-          render turbo_stream: turbo_stream.append("main_content_div", %(
-            <div class="custom_tfh_alert alert alert-dismissible show d-flex align-items-start" role="alert">
-              <i class="fa-solid fa-circle-exclamation me-2 mt-1 alert_text_danger"></i>
-              <div>#{html}</div>
-            </div>
-          ))
-        end
-        format.html do
-          flash.now[:alert] = @invoice.errors.full_messages.join("<br />") if @invoice.errors.any?
-          render :edit, status: :unprocessable_entity
-        end
+      if @invoice.recipient_company_id_changed? && recipient_company_tombstoned?(@invoice.recipient_company_id)
+        @invoice.errors.add(:base, "Selected recipient company account has been deleted or is no longer active. Please choose an active recipient.")
+        render_invoice_validation_errors(:edit)
+        return
+      end
+
+      if @invoice.save
+        ActivityLogger.log_invoice_updated(@invoice, current_user, previous_grand_total: previous_grand_total, previous_status: previous_status)
+        redirect_to invoice_path(@invoice), notice: "Invoice updated successfully."
+      else
+        render_invoice_validation_errors(:edit)
       end
     end
   end
-
 
   def create_and_send
     clean_params = invoice_params.deep_dup
@@ -515,112 +451,37 @@ class InvoicesController < ApplicationController
 
     @invoice = current_user.invoices.build(clean_params)
     @invoice.invoice_type ||= "sale"
-    @invoice.status = "sent"
+    @invoice.sale_from_id ||= resolve_sender_company_id(current_user) if @invoice.invoice_type == "sale"
 
     if params[:invoice][:line_items_attributes].present?
       processed_items = params[:invoice][:line_items_attributes].values.map do |line_item|
         line_item[:optional_fields] = process_optional_fields(line_item[:optional_fields]) if line_item[:optional_fields].present?
+        normalize_subscription_line_item_quantity!(line_item)
         normalize_subscription_end_dates!(line_item)
         line_item
       end
       @invoice.line_items_data = processed_items
     end
 
-    if @invoice.save
-      ActivityLogger.log_invoice_created(@invoice, current_user)
-      ActivityLogger.log_invoice_sent(@invoice, current_user)
-      recipient_company_id = @invoice.recipient_company_id
-      recipient_user = Company.find_by(id: recipient_company_id)&.user
-
-      unless recipient_user
-        redirect_to invoice_path(@invoice), alert: "Recipient user not found." and return
-      end
-
-      duplicated_invoice = @invoice.dup
-      duplicated_invoice.assign_attributes(
-        user_id: recipient_user.id,
-        sale_from_id: @invoice.user.company&.id || @invoice.user.companies.first&.id,
-        status: "pending",
-        invoice_type: "purchase"
-      )
-      
-      # For credit notes, we need to find the recipient's version of the original invoice
-      if @invoice.credit_note?
-        original_purchase_invoice = Invoice.find_by(
-          user_id: recipient_user.id,
-          invoice_number: @invoice.invoice_number,
-          invoice_type: "purchase",
-          sale_from_id: duplicated_invoice.sale_from_id,
-          invoice_category: "standard"
-        )
-        duplicated_invoice.credit_note_original_invoice_id = original_purchase_invoice&.id
-      end
-
-      if duplicated_invoice.save
-        ActivityLogger.log_invoice_created(duplicated_invoice, current_user)
-        ActivityLogger.log_invoice_sent(duplicated_invoice, current_user)
-        unless duplicated_invoice.recurring_sub_invoice?
-          @invoice.attachments.each do |attachment|
-            duplicated_invoice.attachments.attach(
-              io: StringIO.new(attachment.download),
-              filename: attachment.filename.to_s,
-              content_type: attachment.content_type
-            )
-          end
-        end
-
-        if @invoice.credit_note?
-          original_invoice = @invoice.original_invoice
-          InvoiceMailer.credit_note_created(@invoice, original_invoice).deliver_later
-          NotificationService.notify_credit_note_created(duplicated_invoice, original_purchase_invoice || original_invoice, recipient_user, current_user)
-        elsif @invoice.quote?
-          InvoiceMailer.quote_sent(duplicated_invoice, recipient_user).deliver_later
-          NotificationService.notify_invoice_sent(duplicated_invoice, recipient_user, current_user)
-        else
-          InvoiceMailer.invoice_sent(duplicated_invoice, recipient_user).deliver_later
-          NotificationService.notify_invoice_sent(duplicated_invoice, recipient_user, current_user)
-        end
-
-        category_name = @invoice.standard? ? "Invoice" : @invoice.invoice_category.humanize
-        redirect_to invoices_path, notice: "#{category_name} sent successfully"
-      else
-        redirect_to invoices_path, alert: "Invoice created, but failed to send to recipient."
-      end
+    if deliver_sale_invoice!(@invoice, is_new_record: true)
+      category_name = @invoice.standard? ? "Invoice" : @invoice.invoice_category.humanize
+      redirect_to invoices_path, notice: "#{category_name} sent successfully"
     else
-      set_form_resources
-      respond_to do |format|
-        format.turbo_stream do
-          messages = @invoice.errors.full_messages
-          html = if messages.size > 1
-                   "<ol class='mb-0 ps-3'>#{messages.map { |m| "<li>#{m}</li>" }.join}</ol>"
-                 else
-                   "<span>#{messages.first}</span>"
-                 end
-          render turbo_stream: turbo_stream.append("main_content_div", %(
-            <div class="custom_tfh_alert alert alert-dismissible show d-flex align-items-start" role="alert">
-              <i class="fa-solid fa-circle-exclamation me-2 mt-1 alert_text_danger"></i>
-              <div>#{html}</div>
-            </div>
-          ))
-        end
-        format.html do
-          flash.now[:alert] = @invoice.errors.full_messages.join("<br />") if @invoice.errors.any?
-          render :new, status: :unprocessable_entity
-        end
-      end
+      @invoice.status = "draft"
+      render_invoice_validation_errors(:new)
     end
   end
 
-
-
   def destroy
-    @invoice = Invoice.find(params[:id])
+    @invoice = current_user.invoices.find(params[:id])
     @invoice.destroy
     redirect_to invoices_path(tab: params[:tab]), status: :see_other, notice: "Invoice deleted successfully."
   end
 
   def duplicate_as_purchase
-    original = current_user.invoices.find(params[:id])
+    @invoice = current_user.invoices.find(params[:id])
+    previous_status = @invoice.status
+    from_show_button = params[:invoice].is_a?(ActionController::Parameters) && (params[:invoice].keys.map(&:to_s) - ["id"]).empty?
 
     clean_params = invoice_params.deep_dup
     clean_params.delete(:attachments)
@@ -634,91 +495,39 @@ class InvoicesController < ApplicationController
         if line_item[:optional_fields].present?
           line_item[:optional_fields] = process_optional_fields(line_item[:optional_fields])
         end
+        normalize_subscription_line_item_quantity!(line_item)
         normalize_subscription_end_dates!(line_item)
         line_item
       end
-      original.line_items_data = processed_items
+      @invoice.line_items_data = processed_items
       clean_params.delete(:line_items_attributes)
     end
 
     # Handle payment terms JSON edit
     if params[:payment_terms_json_edit].present?
-      original.payment_terms = JSON.parse(params[:payment_terms_json_edit]) rescue {}
+      @invoice.payment_terms = JSON.parse(params[:payment_terms_json_edit]) rescue {}
       clean_params.delete(:payment_terms_json_edit)
     end
 
     # Handle attachments
     if params[:invoice][:attachments].present?
       params[:invoice][:attachments].each do |attachment|
-        original.attachments.attach(attachment)
+        @invoice.attachments.attach(attachment)
       end
     end
 
-    if original.update(clean_params)
-      recipient_company_id = original.recipient_company_id
-      recipient_user = Company.find_by(id: recipient_company_id)&.user
+    @invoice.assign_attributes(clean_params)
+    @invoice.sale_from_id ||= resolve_sender_company_id(current_user) if @invoice.invoice_type == "sale"
 
-      unless recipient_user
-        redirect_to invoice_path(original), alert: "Recipient user not found." and return
-      end
-
-      duplicated_invoice = original.dup
-      duplicated_invoice.assign_attributes(
-        user_id: recipient_user.id,
-        sale_from_id: original.user.company&.id || original.user.companies.first&.id,
-        status: "pending",
-        invoice_type: "purchase"
-      )
-      
-      # For credit notes, we need to find the recipient's version of the original invoice
-      if original.credit_note?
-        original_purchase_invoice = Invoice.find_by(
-          user_id: recipient_user.id,
-          invoice_number: original.invoice_number,
-          invoice_type: "purchase",
-          sale_from_id: duplicated_invoice.sale_from_id,
-          invoice_category: "standard"
-        )
-        duplicated_invoice.credit_note_original_invoice_id = original_purchase_invoice&.id
-      end
-
-      if duplicated_invoice.save
-        # Mark both as sent
-        duplicated_invoice.update(status: "sent")
-        original.update(status: "sent")
-
-        ActivityLogger.log_invoice_created(duplicated_invoice, current_user)
-        ActivityLogger.log_invoice_sent(duplicated_invoice, current_user)
-        ActivityLogger.log_invoice_sent(original, current_user)
-
-        InvoiceMailer.invoice_sent(duplicated_invoice, recipient_user).deliver_later
-        category_name = original.standard? ? "Invoice" : original.invoice_category.humanize
-        redirect_to invoice_path(original), notice: "#{category_name} sent successfully."
-      else
-        redirect_to invoices_path, alert: "Failed to duplicate invoice."
-      end
+    if deliver_sale_invoice!(@invoice, is_new_record: false)
+      category_name = @invoice.standard? ? "Invoice" : @invoice.invoice_category.humanize
+      redirect_to invoice_path(@invoice), notice: "#{category_name} sent successfully."
     else
-      @invoice = original # Ensure @invoice is set for the edit view
-      set_form_resources
-      respond_to do |format|
-        format.turbo_stream do
-          messages = original.errors.full_messages
-          html = if messages.size > 1
-                   "<ol class='mb-0 ps-3'>#{messages.map { |m| "<li>#{m}</li>" }.join}</ol>"
-                 else
-                   "<span>#{messages.first}</span>"
-                 end
-          render turbo_stream: turbo_stream.append("main_content_div", %(
-            <div class="custom_tfh_alert alert alert-dismissible show d-flex align-items-start" role="alert">
-              <i class="fa-solid fa-circle-exclamation me-2 mt-1 alert_text_danger"></i>
-              <div>#{html}</div>
-            </div>
-          ))
-        end
-        format.html do
-          flash.now[:alert] = original.errors.full_messages.join("<br />") if original.errors.any?
-          render :edit, status: :unprocessable_entity
-        end
+      @invoice.status = previous_status
+      if from_show_button
+        redirect_to invoice_path(@invoice), status: :see_other, alert: @invoice.errors.full_messages.to_sentence.presence || "Unable to send invoice."
+      else
+        render_invoice_validation_errors(:edit)
       end
     end
   end
@@ -1641,5 +1450,181 @@ class InvoicesController < ApplicationController
     merged_uri = referrer_uri.dup
     merged_uri.query = URI.encode_www_form(pairs)
     merged_uri.to_s
+  end
+
+  def resolve_sender_company_id(actor = current_user)
+    return nil unless actor
+    if actor.company.present? && !actor.company.tombstoned?
+      return actor.company.id
+    end
+
+    actor.accessible_companies.order(:id).pick(:id)
+  end
+
+  def recipient_company_tombstoned?(company_id)
+    return false if company_id.blank?
+
+    company = Company.find_by(id: company_id)
+    company.nil? || company.tombstoned?
+  end
+
+  def resolve_counterpart_for_current_user(other_invoice)
+    return nil unless other_invoice
+
+    direct_counterpart = other_invoice.counterpart_invoice
+    if direct_counterpart && direct_counterpart.user_id == current_user.id
+      return current_user.invoices
+        .includes(:recipient_company, :sale_from, :ship_from_location, :remit_to_location, :tax_representative_location)
+        .find_by(id: direct_counterpart.id)
+    end
+
+    target_type = (other_invoice.invoice_type == "sale" ? "purchase" : "sale")
+    scope = current_user.invoices
+      .includes(:recipient_company, :sale_from, :ship_from_location, :remit_to_location, :tax_representative_location)
+      .where(
+        invoice_number: other_invoice.invoice_number,
+        invoice_category: other_invoice.invoice_category
+      )
+
+    scope.find_by(invoice_type: target_type) || scope.first
+  end
+
+  # Atomically validates recipient availability, saves the seller's invoice as 'sent',
+  # and creates the mirrored 'purchase' invoice for the recipient inside a single transaction.
+  # Rolls back completely on any recipient/uniqueness error so half-created unsent invoices
+  # are never left behind.
+  def deliver_sale_invoice!(sale_invoice, is_new_record:)
+    sender_company_id = sale_invoice.sale_from_id.presence || resolve_sender_company_id(sale_invoice.user || current_user)
+    sale_invoice.sale_from_id = sender_company_id if sale_invoice.sale_from_id.blank? && sender_company_id.present?
+
+    recipient_company = Company.find_by(id: sale_invoice.recipient_company_id)
+    if recipient_company.nil?
+      sale_invoice.errors.add(:base, "Please select a valid recipient company before sending.")
+      return nil
+    end
+
+    recipient_user = recipient_company.primary_recipient_user
+    if recipient_company.tombstoned? || recipient_user.nil?
+      company_label = recipient_company.name.presence || "the selected recipient"
+      sale_invoice.errors.add(:base, "Cannot send to #{company_label} because their account has been deleted or is no longer active.")
+      return nil
+    end
+
+    duplicated_invoice = nil
+    original_purchase_invoice = nil
+    committed = false
+
+    ActiveRecord::Base.transaction do
+      sale_invoice.status = "sent"
+      unless sale_invoice.save
+        raise ActiveRecord::Rollback
+      end
+
+      duplicated_invoice = sale_invoice.dup
+      duplicated_invoice.assign_attributes(
+        user_id: recipient_user.id,
+        sale_from_id: sender_company_id,
+        recipient_company_id: recipient_company.id,
+        status: "pending",
+        invoice_type: "purchase",
+        subscription_id: nil,
+        recurring_parent_invoice_id: nil
+      )
+
+      if sale_invoice.credit_note?
+        lookup_number = sale_invoice.original_invoice&.invoice_number.presence || sale_invoice.invoice_number
+        original_purchase_invoice = Invoice.find_by(
+          user_id: recipient_user.id,
+          invoice_number: lookup_number,
+          invoice_type: "purchase",
+          sale_from_id: sender_company_id,
+          invoice_category: "standard"
+        )
+        duplicated_invoice.credit_note_original_invoice_id = original_purchase_invoice&.id
+      end
+
+      unless duplicated_invoice.save
+        duplicated_invoice.errors.full_messages.each do |msg|
+          if msg.downcase.include?("invoice number")
+            sale_invoice.errors.add(:invoice_number, "has already been sent to #{recipient_company.name.presence || 'this recipient'}")
+          else
+            sale_invoice.errors.add(:base, msg)
+          end
+        end
+        raise ActiveRecord::Rollback
+      end
+
+      unless duplicated_invoice.recurring_sub_invoice?
+        sale_invoice.attachments.each do |attachment|
+          duplicated_invoice.attachments.attach(
+            io: StringIO.new(attachment.download),
+            filename: attachment.filename.to_s,
+            content_type: attachment.content_type
+          )
+        end
+      end
+
+      ActivityLogger.log_invoice_created(sale_invoice, current_user) if is_new_record
+      ActivityLogger.log_invoice_sent(sale_invoice, current_user)
+      ActivityLogger.log_invoice_created(duplicated_invoice, current_user)
+      ActivityLogger.log_invoice_sent(duplicated_invoice, current_user)
+
+      committed = true
+    rescue ActiveRecord::RecordNotUnique
+      sale_invoice.errors.add(:invoice_number, "conflicts with an existing document number. Please choose a different invoice number.")
+      committed = false
+      raise ActiveRecord::Rollback
+    end
+
+    return nil unless committed && duplicated_invoice&.persisted?
+
+    dispatch_invoice_delivery_notifications(
+      sale_invoice: sale_invoice,
+      duplicated_invoice: duplicated_invoice,
+      recipient_user: recipient_user,
+      original_purchase_invoice: original_purchase_invoice
+    )
+
+    duplicated_invoice
+  end
+
+  def dispatch_invoice_delivery_notifications(sale_invoice:, duplicated_invoice:, recipient_user:, original_purchase_invoice: nil)
+    if sale_invoice.credit_note?
+      original_invoice = sale_invoice.original_invoice
+      InvoiceMailer.credit_note_created(sale_invoice, original_invoice).deliver_later
+      NotificationService.notify_credit_note_created(duplicated_invoice, original_purchase_invoice || original_invoice, recipient_user, current_user)
+    elsif sale_invoice.quote?
+      InvoiceMailer.quote_sent(duplicated_invoice, recipient_user).deliver_later
+      NotificationService.notify_invoice_sent(duplicated_invoice, recipient_user, current_user)
+    else
+      InvoiceMailer.invoice_sent(duplicated_invoice, recipient_user).deliver_later
+      NotificationService.notify_invoice_sent(duplicated_invoice, recipient_user, current_user)
+    end
+  rescue StandardError => e
+    Rails.logger.error("[InvoicesController#dispatch_invoice_delivery_notifications] #{e.class}: #{e.message}")
+  end
+
+  def render_invoice_validation_errors(template_name)
+    set_form_resources
+    escaped_messages = @invoice.errors.full_messages.map { |m| ERB::Util.html_escape(m) }
+    respond_to do |format|
+      format.turbo_stream do
+        html = if escaped_messages.size > 1
+                 "<ol class='mb-0 ps-3'>#{escaped_messages.map { |m| "<li>#{m}</li>" }.join}</ol>"
+               else
+                 "<span>#{escaped_messages.first}</span>"
+               end
+        render turbo_stream: turbo_stream.append("main_content_div", %(
+          <div class="custom_tfh_alert alert alert-dismissible show d-flex align-items-start" role="alert">
+            <i class="fa-solid fa-circle-exclamation me-2 mt-1 alert_text_danger"></i>
+            <div>#{html}</div>
+          </div>
+        )), status: :unprocessable_entity
+      end
+      format.html do
+        flash.now[:alert] = escaped_messages.join("<br />").html_safe if escaped_messages.any?
+        render template_name, status: :unprocessable_entity
+      end
+    end
   end
 end
